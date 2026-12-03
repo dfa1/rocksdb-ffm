@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behavior change:** closing a database also releases its transactions, `WalIterator`s, `Checkpoint`s and `Replayer`s ([#313](https://github.com/dfa1/rocksdb-ffm/pull/313), closes [#312](https://github.com/dfa1/rocksdb-ffm/issues/312); [#324](https://github.com/dfa1/rocksdb-ffm/pull/324), closes [#316](https://github.com/dfa1/rocksdb-ffm/issues/316))
 - **Behavior change:** closing a database from inside a callback throws `IllegalStateException` ([#341](https://github.com/dfa1/rocksdb-ffm/pull/341), closes [#340](https://github.com/dfa1/rocksdb-ffm/issues/340); [#342](https://github.com/dfa1/rocksdb-ffm/pull/342))
 - `CompactionFilter` (once attached) and `Env.memEnv()` are immortal and live until JVM exit: create once, reuse ([#325](https://github.com/dfa1/rocksdb-ffm/pull/325), closes [#320](https://github.com/dfa1/rocksdb-ffm/issues/320); [#326](https://github.com/dfa1/rocksdb-ffm/pull/326), closes [#318](https://github.com/dfa1/rocksdb-ffm/issues/318))
+- Bundled RocksDB upgraded from 11.13.2 to 11.14.0
 - No more C `malloc`: the library no longer binds libc ([#350](https://github.com/dfa1/rocksdb-ffm/pull/350), [#351](https://github.com/dfa1/rocksdb-ffm/pull/351))
 - `size_t` uses the platform's layout instead of assuming 64 bits ([#335](https://github.com/dfa1/rocksdb-ffm/pull/335), [#345](https://github.com/dfa1/rocksdb-ffm/pull/345), [#346](https://github.com/dfa1/rocksdb-ffm/pull/346), closes [#334](https://github.com/dfa1/rocksdb-ffm/issues/334))
 
