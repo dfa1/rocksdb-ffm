@@ -444,7 +444,12 @@ if command -v make >/dev/null 2>&1; then
     # Pin the make CMake drives to the one found above. Left to itself CMake
     # picks the first `gmake` on PATH, which on windows-latest is Strawberry
     # Perl's copy and dies with "invalid output sync mutex: --".
-    CMAKE_MAKE_ARGS=(-DCMAKE_MAKE_PROGRAM="$(cygpath -m "$(command -v make)")")
+    # Only on a Windows host: cross-builds from Linux/macOS have no cygpath and
+    # no Strawberry gmake.
+    CMAKE_MAKE_ARGS=()
+    if [ "$IS_WINDOWS_HOST" = true ]; then
+        CMAKE_MAKE_ARGS=(-DCMAKE_MAKE_PROGRAM="$(cygpath -m "$(command -v make)")")
+    fi
 elif command -v ninja >/dev/null 2>&1; then
     CMAKE_GENERATOR="Ninja"
     CMAKE_MAKE_ARGS=()
@@ -499,7 +504,7 @@ BUILD_DIR="$(mktemp -d)"
 trap 'rm -rf "$WRAPPER_DIR" "$BUILD_DIR"' EXIT
 
 cmake -S "$ROCKSDB_DIR" -B "$BUILD_DIR" -G "$CMAKE_GENERATOR" \
-    "${CMAKE_MAKE_ARGS[@]}" \
+    "${CMAKE_MAKE_ARGS[@]+"${CMAKE_MAKE_ARGS[@]}"}" \
     -DCMAKE_SYSTEM_NAME=Windows \
     -DCMAKE_SYSTEM_PROCESSOR="$CMAKE_PROCESSOR" \
     -DCMAKE_C_COMPILER="$CC_COMPILER" \
