@@ -65,7 +65,9 @@ full breakdown of "C API exists, wrapper missing" versus "no C API yet" is in
 
 ## Lifecycle and ownership
 
-See [ADR-0003](adr/0003-ownership-model.md) for the decision record behind this section.
+See [ADR-0003](adr/0003-ownership-model.md) for the decision record behind this section, and the
+[Ownership](https://dfa1.github.io/articles/ffm-design-patterns.html#ownership) items of *FFM Design Patterns* for
+the general rules it applies.
 
 Every native pointer is owned by a Java object extending `NativeObject`, which implements
 `AutoCloseable`. There is no finalizer, no cleaner, and no GC-driven release: you close it, or it
@@ -75,7 +77,7 @@ The interesting part is what happens when close is called *twice*, or from two t
 destroy functions are not idempotent, and a double free crashes the JVM — a failure mode with no
 Java-level stack trace and no exception to catch. `NativeObject` holds the pointer in an
 `AtomicReference` and atomically swaps it to `MemorySegment.NULL` on close, so `tryClose` runs
-exactly once no matter how many times or from how many threads `close()` is called. Using the
+exactly once no matter how many times or from how many threads `close()` is called ([Item 4](https://dfa1.github.io/articles/ffm-design-patterns.html#item-4)). Using the
 pointer afterwards throws `IllegalStateException` instead of dereferencing freed memory.
 
 That guarantee is narrower than it might read: it covers concurrent or repeated calls to
@@ -95,8 +97,8 @@ The second hazard is *ownership transfer*. Several C API calls hand a pointer's 
 native object: `rocksdb_block_based_options_set_filter_policy` makes the table options responsible
 for destroying the filter policy. Closing the Java wrapper afterwards would be a double free. The
 library models this explicitly — the setter that takes ownership calls `transferOwnership()` on the
-argument, which nulls its pointer, making its own `close()` a no-op. This is why the following is
-correct rather than a bug:
+argument, which nulls its pointer, making its own `close()` a no-op ([Item 5](https://dfa1.github.io/articles/ffm-design-patterns.html#item-5)). This is why the following
+is correct rather than a bug:
 
 ```java
 try (var policy = FilterPolicy.newBloom(10);
@@ -194,19 +196,27 @@ in the same close-versus-call window as any other `NativeObject`. See
 ### The ownership tree
 
 The cases above compose into one rule: *an object that borrows a native pointer from another object is that object's
-child, and children are released before their parent.* The three diagrams below are the whole model: the states one
+child, and children are released before their parent* ([Item 6](https://dfa1.github.io/articles/ffm-design-patterns.html#item-6)). The three diagrams below are the whole model: the states one
 wrapper goes through, who releases whom, and what a setter does to the object handed to it.
 
 **One wrapper.** Every `NativeObject` holds one pointer and is in one of four states:
 
-```mermaid
-stateDiagram-v2
-    [*] --> Open: static factory
-    Open --> Closed: close(), or its owner's close
-    Open --> Transferred: handed to a setter that takes ownership
-    Open --> Immortal: makeImmortal()
-    Closed --> [*]: freed exactly once
-    Transferred --> [*]: freed by the native owner
+```text
+                    static factory
+                          │
+                          ▼
+                     ┌──────────┐
+         ┌───────────┤   Open   ├────────────┐
+         │           └────┬─────┘            │
+         │ close(), or    │ handed to a      │ makeImmortal()
+         │ owner's close  │ setter that      │
+         │                │ takes ownership  │
+         ▼                ▼                  ▼
+    ┌──────────┐   ┌─────────────┐     ┌──────────┐
+    │  Closed  │   │ Transferred │     │ Immortal │
+    └──────────┘   └─────────────┘     └──────────┘
+    freed exactly  freed by the        never freed:
+    once           native owner        lives for the JVM
 ```
 
 | State         | `ptr()`                        | `close()`                         | Who frees the native object          |
@@ -216,35 +226,26 @@ stateDiagram-v2
 | Transferred   | throws `IllegalStateException` | no-op                             | the native object it was handed to   |
 | Immortal      | returns the pointer, forever   | no-op                             | nobody: it lives for the whole JVM   |
 
-**Who releases whom.** An arrow points from an owner to an object borrowing its native memory. Closing an owner
-releases everything its arrows reach first, depth first, and only then frees its own pointer:
+**Who releases whom.** Each object sits under the owner whose native memory it borrows. Closing an owner releases
+everything under it first, depth first, and only then frees its own pointer:
 
-```mermaid
-flowchart TD
-    DB["<b>Database</b><br/>ReadWriteDB, ReadOnlyDB, SecondaryDB, TtlDB,<br/>TransactionDB, OptimisticTransactionDB"]
-    RO[ReadOptions]
-    EO[EnvOptions]
-    TX["Transaction<br/><i>the two transaction databases only</i>"]
-    CF["ColumnFamilyHandle<br/><i>close() is a no-op</i>"]
-    IT[RocksIterator]
-    SN[Snapshot]
-    MISC["WalIterator, Checkpoint, Replayer"]
-    TIT["RocksIterator<br/><i>txn.newIterator</i>"]
-    TSN["Snapshot<br/><i>txn.getSnapshot</i>"]
-    SFW[SstFileWriter]
-    PIN(["pinned value inside a Mapper<br/><i>not registered: lives for one call</i>"])
+```text
+Database (ReadWriteDB, ReadOnlyDB, SecondaryDB, TtlDB,
+          TransactionDB, OptimisticTransactionDB)
+├── ColumnFamilyHandle                      close() is a no-op
+├── RocksIterator                           also a child of its ReadOptions
+├── Snapshot
+├── WalIterator, Checkpoint, Replayer
+├── Transaction                             the two transaction databases only
+│   ├── RocksIterator (txn.newIterator)     also a child of its ReadOptions
+│   └── Snapshot (txn.getSnapshot)
+└╌╌ pinned value inside a Mapper            not registered: lives for one call
 
-    DB --> CF
-    DB --> IT
-    DB --> SN
-    DB --> MISC
-    DB --> TX
-    TX --> TIT
-    TX --> TSN
-    RO --> IT
-    RO --> TIT
-    EO --> SFW
-    DB -.-> PIN
+ReadOptions
+└── RocksIterator                           from db.newIterator or txn.newIterator
+
+EnvOptions
+└── SstFileWriter
 ```
 
 Siblings are released in no particular order; only a child always goes before its parent. A child closed on its own
@@ -269,26 +270,28 @@ another snapshot (or `null`) is set.
 **What a setter does to its argument.** Read off `db/c.cc`, one of four things happens, and it decides whether closing
 the argument afterwards is a no-op, a real release, or required:
 
-```mermaid
-flowchart LR
-    FP[FilterPolicy] ==>|transfers| BBTO[BlockBasedTableOptions]
-    ST[SliceTransform] ==>|transfers| O[Options]
-    MO["MergeOperator.custom"] ==>|transfers| O
-    CFF[CompactionFilterFactory] ==>|transfers| O
+```text
+transfers
+  FilterPolicy ───────────────────▶ BlockBasedTableOptions
+  SliceTransform ─────────────────▶ Options
+  MergeOperator.custom ───────────▶ Options
+  CompactionFilterFactory ────────▶ Options
 
-    C[Cache] -->|shared| BBTO
-    C -->|shared| O
-    RL[RateLimiter] -->|shared| O
-    RL -->|shared| EO[EnvOptions]
-    SH["SstFileManager, WriteBufferManager, Logger,<br/>SstPartitionerFactory, FileChecksumGenFactory"] -->|shared| O
+shared
+  Cache ──────────────────────────▶ BlockBasedTableOptions, Options
+  RateLimiter ────────────────────▶ Options, EnvOptions
+  SstFileManager, WriteBufferManager, Logger,
+  SstPartitionerFactory, FileChecksumGenFactory ──▶ Options
 
-    BBTO -.->|copied| O
-    TC["CuckooTableOptions, FifoCompactionOptions,<br/>UniversalCompactionOptions"] -.->|copied| O
-    O -.->|copied at open| DB[Database]
+copied
+  BlockBasedTableOptions ─────────▶ Options
+  CuckooTableOptions, FifoCompactionOptions,
+  UniversalCompactionOptions ─────▶ Options
+  Options ────────────────────────▶ Database, at open
 
-    CFI[CompactionFilter] --o|raw pointer: immortal| O
-    ENV["Env.memEnv()"] --o|raw pointer: immortal| O
-    ENV --o|raw pointer: immortal| BEO[BackupEngineOptions]
+raw pointer (immortal)
+  CompactionFilter ───────────────▶ Options
+  Env.memEnv() ───────────────────▶ Options, BackupEngineOptions
 ```
 
 | Edge              | Native side                               | The argument's wrapper afterwards                            |
