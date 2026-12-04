@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20] — 2026-12-04
+
+Safe database close: closing a database now releases everything borrowed from it, waits for calls in flight, and refuses to run from inside a callback. Also RocksDB 11.14.0, no C `malloc`, and two new options from contributors.
+
 ### Added
 
 - `Options.setTrackOptionsFileNumberInManifest`: record the OPTIONS file number in the MANIFEST, so a crash can't leave an uncommitted OPTIONS file as the latest (experimental, RocksDB v11.13) ([#278](https://github.com/dfa1/rocksdb-ffm/pull/278), closes [#265](https://github.com/dfa1/rocksdb-ffm/issues/265)) — thanks [@amalsaidov](https://github.com/amalsaidov)
@@ -18,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behavior change:** closing a database also releases its transactions, `WalIterator`s, `Checkpoint`s and `Replayer`s ([#313](https://github.com/dfa1/rocksdb-ffm/pull/313), closes [#312](https://github.com/dfa1/rocksdb-ffm/issues/312); [#324](https://github.com/dfa1/rocksdb-ffm/pull/324), closes [#316](https://github.com/dfa1/rocksdb-ffm/issues/316))
 - **Behavior change:** closing a database from inside a callback throws `IllegalStateException` ([#341](https://github.com/dfa1/rocksdb-ffm/pull/341), closes [#340](https://github.com/dfa1/rocksdb-ffm/issues/340); [#342](https://github.com/dfa1/rocksdb-ffm/pull/342))
 - `CompactionFilter` (once attached) and `Env.memEnv()` are immortal and live until JVM exit: create once, reuse ([#325](https://github.com/dfa1/rocksdb-ffm/pull/325), closes [#320](https://github.com/dfa1/rocksdb-ffm/issues/320); [#326](https://github.com/dfa1/rocksdb-ffm/pull/326), closes [#318](https://github.com/dfa1/rocksdb-ffm/issues/318))
-- Bundled RocksDB upgraded from 11.13.2 to 11.14.0
+- Bundled RocksDB upgraded from 11.13.2 to 11.14.0 ([#370](https://github.com/dfa1/rocksdb-ffm/pull/370))
 - No more C `malloc`: the library no longer binds libc ([#350](https://github.com/dfa1/rocksdb-ffm/pull/350), [#351](https://github.com/dfa1/rocksdb-ffm/pull/351))
 - `size_t` uses the platform's layout instead of assuming 64 bits ([#335](https://github.com/dfa1/rocksdb-ffm/pull/335), [#345](https://github.com/dfa1/rocksdb-ffm/pull/345), [#346](https://github.com/dfa1/rocksdb-ffm/pull/346), closes [#334](https://github.com/dfa1/rocksdb-ffm/issues/334))
 
@@ -32,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Replayer` used a dropped column family's freed handle ([#332](https://github.com/dfa1/rocksdb-ffm/pull/332), closes [#330](https://github.com/dfa1/rocksdb-ffm/issues/330))
 - Synchronizing on a wrapper could deadlock its parent's `close()` ([#332](https://github.com/dfa1/rocksdb-ffm/pull/332), closes [#331](https://github.com/dfa1/rocksdb-ffm/issues/331))
 - `dropColumnFamily` with another database's handle dropped it there before throwing ([#338](https://github.com/dfa1/rocksdb-ffm/pull/338), closes [#337](https://github.com/dfa1/rocksdb-ffm/issues/337))
+- Deadlock when a callback closed an object another thread was already closing ([#339](https://github.com/dfa1/rocksdb-ffm/pull/339))
+- `MergeOperator.custom` kept scratch memory on RocksDB's threads after the operator was dropped ([#358](https://github.com/dfa1/rocksdb-ffm/pull/358))
 
 ## [0.19] — 2026-11-14
 
