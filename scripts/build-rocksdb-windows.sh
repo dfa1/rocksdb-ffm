@@ -520,7 +520,6 @@ cmake -S "$ROCKSDB_DIR" -B "$BUILD_DIR" -G "$CMAKE_GENERATOR" \
     -DCMAKE_CXX_FLAGS="-Wno-nullability-completeness -DXPRESS -DNTDDI_VERSION=0x06020000" \
     -DCMAKE_CXX_STANDARD_LIBRARIES="-lcabinet"
     
-echo "=== DIAG make/cmake ==="; env | grep -iE '^(MAKE|MFLAGS|MAKEFLAGS|GNUMAKE)' || echo "no MAKE* env"; type -a make gmake cmake ninja 2>&1; make --version 2>&1 | head -2; cmake --version | head -1; grep -E 'CMAKE_MAKE_PROGRAM|CMAKE_GENERATOR:' "$BUILD_DIR/CMakeCache.txt"; echo "JOBS=[$JOBS]"; echo "=== END DIAG ==="
 cmake --build "$BUILD_DIR" --target rocksdb-shared --target ldb --target sst_dump -j"$JOBS"
 
 # ---------------------------------------------------------------------------
