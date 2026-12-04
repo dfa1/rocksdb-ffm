@@ -441,8 +441,13 @@ fi
 # ---------------------------------------------------------------------------
 if command -v make >/dev/null 2>&1; then
     CMAKE_GENERATOR="Unix Makefiles"
+    # Pin the make CMake drives to the one found above. Left to itself CMake
+    # picks the first `gmake` on PATH, which on windows-latest is Strawberry
+    # Perl's copy and dies with "invalid output sync mutex: --".
+    CMAKE_MAKE_ARGS=(-DCMAKE_MAKE_PROGRAM="$(cygpath -m "$(command -v make)")")
 elif command -v ninja >/dev/null 2>&1; then
     CMAKE_GENERATOR="Ninja"
+    CMAKE_MAKE_ARGS=()
 else
     echo "Neither 'make' nor 'ninja' found on PATH; cannot configure the CMake build." >&2
     exit 1
@@ -494,6 +499,7 @@ BUILD_DIR="$(mktemp -d)"
 trap 'rm -rf "$WRAPPER_DIR" "$BUILD_DIR"' EXIT
 
 cmake -S "$ROCKSDB_DIR" -B "$BUILD_DIR" -G "$CMAKE_GENERATOR" \
+    "${CMAKE_MAKE_ARGS[@]}" \
     -DCMAKE_SYSTEM_NAME=Windows \
     -DCMAKE_SYSTEM_PROCESSOR="$CMAKE_PROCESSOR" \
     -DCMAKE_C_COMPILER="$CC_COMPILER" \
@@ -514,6 +520,7 @@ cmake -S "$ROCKSDB_DIR" -B "$BUILD_DIR" -G "$CMAKE_GENERATOR" \
     -DCMAKE_CXX_FLAGS="-Wno-nullability-completeness -DXPRESS -DNTDDI_VERSION=0x06020000" \
     -DCMAKE_CXX_STANDARD_LIBRARIES="-lcabinet"
     
+echo "=== DIAG make/cmake ==="; env | grep -iE '^(MAKE|MFLAGS|MAKEFLAGS|GNUMAKE)' || echo "no MAKE* env"; type -a make gmake cmake ninja 2>&1; make --version 2>&1 | head -2; cmake --version | head -1; grep -E 'CMAKE_MAKE_PROGRAM|CMAKE_GENERATOR:' "$BUILD_DIR/CMakeCache.txt"; echo "JOBS=[$JOBS]"; echo "=== END DIAG ==="
 cmake --build "$BUILD_DIR" --target rocksdb-shared --target ldb --target sst_dump -j"$JOBS"
 
 # ---------------------------------------------------------------------------
