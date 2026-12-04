@@ -25,6 +25,7 @@ Safe database close: closing a database now releases everything borrowed from it
 - Bundled RocksDB upgraded from 11.13.2 to 11.14.0 ([#370](https://github.com/dfa1/rocksdb-ffm/pull/370))
 - No more C `malloc`: the library no longer binds libc ([#350](https://github.com/dfa1/rocksdb-ffm/pull/350), [#351](https://github.com/dfa1/rocksdb-ffm/pull/351))
 - `size_t` uses the platform's layout instead of assuming 64 bits ([#335](https://github.com/dfa1/rocksdb-ffm/pull/335), [#345](https://github.com/dfa1/rocksdb-ffm/pull/345), [#346](https://github.com/dfa1/rocksdb-ffm/pull/346), closes [#334](https://github.com/dfa1/rocksdb-ffm/issues/334))
+- Tests share one database file-count helper ([#356](https://github.com/dfa1/rocksdb-ffm/pull/356), closes [#301](https://github.com/dfa1/rocksdb-ffm/issues/301)) — thanks [@jay23606](https://github.com/jay23606)
 
 ### Fixed
 
