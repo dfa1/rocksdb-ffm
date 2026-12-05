@@ -335,6 +335,150 @@ class CloseWaitsForInFlightCallsTest {
         }
     }
 
+    @Test
+    void transactionDbClose_waitsForADirectGetInFlightOnAnotherThread(@TempDir Path dir) throws Exception {
+        // Given -- a direct get on a TransactionDB parked inside its Mapper, holding a pinned value
+        var inMapper = new CountDownLatch(1);
+        var releaseMapper = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var txnDbOpts = TransactionDBOptions.newTransactionDBOptions();
+             var arena = Arena.ofShared()) {
+            var db = RocksDB.openTransaction(dir, opts, txnDbOpts);
+            db.put(KEY, VALUE);
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+            var reader = CompletableFuture.supplyAsync(() -> db.get(key, value -> {
+                inMapper.countDown();
+                await(releaseMapper);
+                return value.byteSize();
+            }));
+            inMapper.await();
+
+            // When
+            var close = CompletableFuture.runAsync(db::close);
+            var closeFinishedEarly = isDoneWithin(close, 300);
+            releaseMapper.countDown();
+            var read = reader.get(10, TimeUnit.SECONDS);
+            close.get(10, TimeUnit.SECONDS);
+
+            // Then
+            assertThat(closeFinishedEarly).isFalse();
+            assertThat(read).isEqualTo((long) VALUE.length);
+            assertThat(catchThrowable(() -> db.get(KEY))).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void transactionClose_waitsForItsOwnGetInFlight_butNotForAnUnrelatedDatabaseCall(@TempDir Path dir) throws Exception {
+        // Given -- a get on the transaction parked in its Mapper, and a get on the database parked in another
+        var txnInMapper = new CountDownLatch(1);
+        var dbInMapper = new CountDownLatch(1);
+        var releaseTxn = new CountDownLatch(1);
+        var releaseDb = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openOptimistic(dir, opts);
+             var wo = WriteOptions.newWriteOptions();
+             var ro = ReadOptions.newReadOptions();
+             var arena = Arena.ofShared()) {
+            db.put(KEY, VALUE);
+            var txn = db.beginTransaction(wo);
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+            var txnReader = CompletableFuture.supplyAsync(() -> txn.get(ro, key, value -> {
+                txnInMapper.countDown();
+                await(releaseTxn);
+                return value.byteSize();
+            }));
+            var dbReader = CompletableFuture.supplyAsync(() -> db.get(key, value -> {
+                dbInMapper.countDown();
+                await(releaseDb);
+                return value.byteSize();
+            }));
+            txnInMapper.await();
+            dbInMapper.await();
+
+            // When
+            var close = CompletableFuture.runAsync(txn::close);
+            var closeFinishedEarly = isDoneWithin(close, 300);
+            releaseTxn.countDown();
+            var read = txnReader.get(10, TimeUnit.SECONDS);
+            var closedAfterItsOwnCall = isDoneWithin(close, 10_000);
+            var databaseCallStillRunning = !dbReader.isDone();
+            releaseDb.countDown();
+            dbReader.get(10, TimeUnit.SECONDS);
+
+            // Then -- the close waited for the transaction's call, and for nothing on the database
+            assertThat(closeFinishedEarly).isFalse();
+            assertThat(read).isEqualTo((long) VALUE.length);
+            assertThat(closedAfterItsOwnCall).isTrue();
+            assertThat(databaseCallStillRunning).isTrue();
+        }
+    }
+
+    @Test
+    void iteratorClose_doesNotWaitForAnUnrelatedLongDatabaseCall(@TempDir Path dir) throws Exception {
+        // Given -- a database call parked inside its Mapper
+        var inMapper = new CountDownLatch(1);
+        var releaseMapper = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, opts);
+             var arena = Arena.ofShared()) {
+            db.put(KEY, VALUE);
+            var iterator = db.newIterator();
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+            var reader = CompletableFuture.supplyAsync(() -> db.get(key, value -> {
+                inMapper.countDown();
+                await(releaseMapper);
+                return value.byteSize();
+            }));
+            inMapper.await();
+
+            // When
+            var close = CompletableFuture.runAsync(iterator::close);
+            var closedWhileDatabaseCallRuns = isDoneWithin(close, 10_000);
+            releaseMapper.countDown();
+            reader.get(10, TimeUnit.SECONDS);
+
+            // Then
+            assertThat(closedWhileDatabaseCallRuns).isTrue();
+            assertThat(catchThrowable(iterator::isValid)).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void dropColumnFamily_waitsForATransactionCallUsingTheHandle(@TempDir Path dir) throws Exception {
+        // Given -- a transaction's get from the column family parked in its Mapper: it entered the transaction's domain,
+        // not the database's, yet it holds the handle
+        var inMapper = new CountDownLatch(1);
+        var releaseMapper = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openOptimistic(dir, opts);
+             var wo = WriteOptions.newWriteOptions();
+             var ro = ReadOptions.newReadOptions();
+             var arena = Arena.ofShared()) {
+            var cf = db.createColumnFamily(ColumnFamilyDescriptor.of(ColumnFamilyName.of("cf1")));
+            db.put(cf, KEY, VALUE);
+            var txn = db.beginTransaction(wo);
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+            var reader = CompletableFuture.supplyAsync(() -> txn.get(cf, ro, key, value -> {
+                inMapper.countDown();
+                await(releaseMapper);
+                return value.byteSize();
+            }));
+            inMapper.await();
+
+            // When
+            var drop = CompletableFuture.runAsync(() -> db.dropColumnFamily(cf));
+            var dropFinishedEarly = isDoneWithin(drop, 300);
+            releaseMapper.countDown();
+            var read = reader.get(10, TimeUnit.SECONDS);
+            drop.get(10, TimeUnit.SECONDS);
+
+            // Then -- the handle was destroyed only after the transaction's call returned
+            assertThat(dropFinishedEarly).isFalse();
+            assertThat(read).isEqualTo((long) VALUE.length);
+            assertThat(catchThrowable(() -> txn.get(cf, ro, KEY))).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
     private static boolean isDoneWithin(CompletableFuture<?> future, long millis) {
         try {
             future.get(millis, TimeUnit.MILLISECONDS);
