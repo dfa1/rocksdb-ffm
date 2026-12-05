@@ -64,7 +64,7 @@ sealed interface with two final implementations.
   exits on the same stripe, so no stripe ever goes negative and the sum cannot read zero while a call is in flight.
   SRCU's own banks are sharded the same way, per CPU.
 - Each **child that receives calls** (`Transaction`, `RocksIterator`, `WalIterator`, `Checkpoint`, `Replayer`) has a
-  `ChildDomain`: the same two-bank scheme with one plain counter per bank (an `AtomicIntegerArray(2)`), no striping.
+  `ChildDomain`: the same two-bank scheme with one plain counter per bank (two `int` fields updated through `VarHandle`s), no striping.
   These objects are not shared across threads in normal use, so there is nothing to stripe, and the per-instance cost is
   about what `RocksIterator`'s single in-flight counter was. A child's close waits only on its own domain, so closing
   an iterator never waits for an unrelated long call on the database.
