@@ -10,8 +10,8 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.SequencedMap;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.concurrent.locks.LockSupport;
 
 /// Base of every database type: a [NativeObjectParent] that exposes the `rocksdb_t*` the shared
@@ -36,16 +36,11 @@ abstract class NativeDB extends NativeObjectParent {
     /// (copy-on-write): lookups are lock-free, and changes happen only on open, create and drop.
     private final AtomicReference<SequencedMap<ColumnFamilyName, ColumnFamilyHandle>> columnFamilies;
 
-    /// Calls in flight on this database, counted in per-thread stripes so threads sharing the database do not
-    /// contend on one counter. Each stripe is padded to its own cache lines. An iterator counts its own calls.
-    private final AtomicLongArray inFlight;
-
-    private static final int STRIPES = 64;
-    private static final int STRIPE_PADDING = 16;
-
-    private static int stripe() {
-        return (((int) Thread.currentThread().threadId() & (STRIPES - 1)) + 1) * STRIPE_PADDING;
-    }
+    /// Calls let in by [#enter()] and calls finished by [#exit()], two counters that only grow: the calls in flight
+    /// are the difference. [LongAdder] spreads each over padded cells under contention, so threads sharing the
+    /// database do not contend on one cache line. An iterator counts its own calls.
+    private final LongAdder entered;
+    private final LongAdder exited;
 
     /// [#enter()] on `db`, which is always a [NativeDB]: every implementor of the capability interfaces extends it.
     static NativeDB enter(Object db) {
@@ -60,38 +55,35 @@ abstract class NativeDB extends NativeObjectParent {
     ///
     /// @throws IllegalStateException if this database has been closed
     final void enter() {
-        int stripe = stripe();
-        inFlight.getAndIncrement(stripe);
+        entered.increment();
         if (isClosed()) {
-            inFlight.getAndDecrement(stripe);
+            exited.increment();
             throw new IllegalStateException("native object is closed or ownership has been transferred");
         }
     }
 
     final void exit() {
-        inFlight.getAndDecrement(stripe());
+        exited.increment();
     }
 
     /// Waits until every call [#enter()] let through has returned. Called first in `tryClose`, after the pointer
     /// swap and before anything is released.
+    ///
+    /// [LongAdder#sum()] is not a snapshot, and a thread's two increments can land in different cells, so one
+    /// counter going up and down could read zero with a call still in flight. Two counters that only grow cannot:
+    /// `exited`, read first, is at most its value when that read ends; `entered`, read after, is at least its value
+    /// when that read starts; a call in flight across both reads keeps `entered` strictly ahead.
     final void awaitInFlightCalls() {
-        while (inFlightCalls() != 0) {
+        while (exited.sum() != entered.sum()) {
             LockSupport.parkNanos(100_000);
         }
-    }
-
-    private long inFlightCalls() {
-        long sum = 0;
-        for (int i = 1; i <= STRIPES; i++) {
-            sum += inFlight.get(i * STRIPE_PADDING);
-        }
-        return sum;
     }
 
     protected NativeDB(MemorySegment ptr) {
         super(ptr);
         this.columnFamilies = new AtomicReference<>(Collections.unmodifiableSequencedMap(new LinkedHashMap<>()));
-        this.inFlight = new AtomicLongArray((STRIPES + 2) * STRIPE_PADDING);
+        this.entered = new LongAdder();
+        this.exited = new LongAdder();
     }
 
     /// The classes whose frames run a caller-supplied callback while RocksDB, or a pinned value, still uses the
