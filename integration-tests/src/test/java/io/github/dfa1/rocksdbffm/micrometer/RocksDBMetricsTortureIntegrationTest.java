@@ -13,6 +13,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
@@ -153,102 +154,107 @@ class RocksDBMetricsTortureIntegrationTest {
             metrics.bindTo(registry);
             List<Future<?>> load = new ArrayList<>();
             List<Future<Long>> scrapers = new ArrayList<>();
+            long scrapes = 0;
 
             // When
-            for (int s = 0; s < SCRAPERS; s++) {
-                scrapers.add(executor.submit(() -> scrapeUntil(registry, stopScrape, never)));
-            }
-            for (int w = 0; w < WRITERS; w++) {
-                load.add(executor.submit(() -> {
-                    var random = ThreadLocalRandom.current();
-                    while (!stopLoad.get()) {
-                        // Keys of one stripe are index ≡ stripe (mod STRIPES), so a batch can stay under one lock.
-                        int stripe = random.nextInt(STRIPES);
-                        var lock = locks[stripe].writeLock();
-                        int op = random.nextInt(10);
-                        lock.lock();
-                        try {
-                            if (op < 6) {
-                                int index = stripe + STRIPES * random.nextInt(KEY_COUNT / STRIPES);
-                                byte[] value = bytes("v-" + random.nextLong() + "-" + "x".repeat(random.nextInt(256)));
-                                db.put(key(index), value);
-                                expected[index] = value;
-                                workload.keysWritten.increment();
-                            } else if (op < 8) {
-                                int index = stripe + STRIPES * random.nextInt(KEY_COUNT / STRIPES);
-                                db.delete(key(index));
-                                expected[index] = null;
-                                workload.keysWritten.increment();
-                            } else {
-                                try (var batch = WriteBatch.create()) {
-                                    var staged = new HashMap<Integer, byte[]>();
-                                    for (int i = 0; i < BATCH_SIZE; i++) {
-                                        int index = stripe + STRIPES * random.nextInt(KEY_COUNT / STRIPES);
-                                        byte[] value = bytes("b-" + random.nextLong());
-                                        batch.put(key(index), value);
-                                        staged.put(index, value);
-                                    }
-                                    db.write(batch);
-                                    staged.forEach((index, value) -> expected[index] = value);
-                                    workload.keysWritten.add(BATCH_SIZE);
-                                }
-                            }
-                        } finally {
-                            lock.unlock();
-                        }
-                    }
-                    return null;
-                }));
-            }
-            for (int r = 0; r < READERS; r++) {
-                load.add(executor.submit(() -> {
-                    var random = ThreadLocalRandom.current();
-                    while (!stopLoad.get()) {
-                        int index = random.nextInt(KEY_COUNT);
-                        var lock = locks[index % STRIPES].readLock();
-                        lock.lock();
-                        try {
-                            byte[] actual = db.get(key(index));
-                            workload.gets.increment();
-                            if (!Arrays.equals(actual, expected[index])) {
-                                throw new AssertionError("key " + index + " diverged from the oracle");
-                            }
-                        } finally {
-                            lock.unlock();
-                        }
-                    }
-                    return null;
-                }));
-            }
-            load.add(executor.submit(() -> {
-                var random = ThreadLocalRandom.current();
-                try (var flushOptions = FlushOptions.newFlushOptions().setWait(true)) {
-                    while (!stopLoad.get()) {
-                        if (random.nextInt(4) == 0) {
-                            db.compactRange();
-                            workload.compactions.increment();
-                        } else {
-                            db.flush(flushOptions);
-                            workload.flushes.increment();
-                        }
-                        Thread.sleep(50);
-                    }
+            try {
+                for (int s = 0; s < SCRAPERS; s++) {
+                    scrapers.add(executor.submit(() -> scrapeUntil(registry, stopScrape, never)));
                 }
-                return null;
-            }));
+                for (int w = 0; w < WRITERS; w++) {
+                    load.add(executor.submit(() -> {
+                        var random = ThreadLocalRandom.current();
+                        while (!stopLoad.get()) {
+                            // Keys of one stripe are index ≡ stripe (mod STRIPES), so a batch can stay under one lock.
+                            int stripe = random.nextInt(STRIPES);
+                            var lock = locks[stripe].writeLock();
+                            int op = random.nextInt(10);
+                            lock.lock();
+                            try {
+                                if (op < 6) {
+                                    int index = stripe + STRIPES * random.nextInt(KEY_COUNT / STRIPES);
+                                    byte[] value = bytes("v-" + random.nextLong() + "-" + "x".repeat(random.nextInt(256)));
+                                    db.put(key(index), value);
+                                    expected[index] = value;
+                                    workload.keysWritten.increment();
+                                } else if (op < 8) {
+                                    int index = stripe + STRIPES * random.nextInt(KEY_COUNT / STRIPES);
+                                    db.delete(key(index));
+                                    expected[index] = null;
+                                    workload.keysWritten.increment();
+                                } else {
+                                    try (var batch = WriteBatch.create()) {
+                                        var staged = new HashMap<Integer, byte[]>();
+                                        for (int i = 0; i < BATCH_SIZE; i++) {
+                                            int index = stripe + STRIPES * random.nextInt(KEY_COUNT / STRIPES);
+                                            byte[] value = bytes("b-" + random.nextLong());
+                                            batch.put(key(index), value);
+                                            staged.put(index, value);
+                                        }
+                                        db.write(batch);
+                                        staged.forEach((index, value) -> expected[index] = value);
+                                        workload.keysWritten.add(BATCH_SIZE);
+                                    }
+                                }
+                            } finally {
+                                lock.unlock();
+                            }
+                        }
+                        return null;
+                    }));
+                }
+                for (int r = 0; r < READERS; r++) {
+                    load.add(executor.submit(() -> {
+                        var random = ThreadLocalRandom.current();
+                        while (!stopLoad.get()) {
+                            int index = random.nextInt(KEY_COUNT);
+                            var lock = locks[index % STRIPES].readLock();
+                            lock.lock();
+                            try {
+                                byte[] actual = db.get(key(index));
+                                workload.gets.increment();
+                                if (!Arrays.equals(actual, expected[index])) {
+                                    throw new AssertionError("key " + index + " diverged from the oracle");
+                                }
+                            } finally {
+                                lock.unlock();
+                            }
+                        }
+                        return null;
+                    }));
+                }
+                load.add(executor.submit(() -> {
+                    var random = ThreadLocalRandom.current();
+                    try (var flushOptions = FlushOptions.newFlushOptions().setWait(true)) {
+                        while (!stopLoad.get()) {
+                            if (random.nextInt(4) == 0) {
+                                db.compactRange();
+                                workload.compactions.increment();
+                            } else {
+                                db.flush(flushOptions);
+                                workload.flushes.increment();
+                            }
+                            Thread.sleep(50);
+                        }
+                    }
+                    return null;
+                }));
 
-            Thread.sleep(TimeUnit.SECONDS.toMillis(SECONDS));
-            stopLoad.set(true);
-            for (Future<?> f : load) {
-                collect(f, failures);
-            }
-            // One quiet scrape window after the load: the final values must still be monotonic with the live ones.
-            Thread.sleep(100);
-            stopScrape.set(true);
-            long scrapes = 0;
-            for (Future<Long> f : scrapers) {
-                Long n = collect(f, failures);
-                scrapes += n == null ? 0 : n;
+                Thread.sleep(TimeUnit.SECONDS.toMillis(SECONDS));
+            } finally {
+                // Every thread is stopped and awaited before the resources close, even if submitting or sleeping
+                // threw: a scraper still running would read the statistics of freed Options.
+                stopLoad.set(true);
+                for (Future<?> f : load) {
+                    collect(f, failures);
+                }
+                // One quiet scrape window after the load: the final values must still be monotonic with the live ones.
+                Thread.sleep(100);
+                stopScrape.set(true);
+                for (Future<Long> f : scrapers) {
+                    Long n = collect(f, failures);
+                    scrapes += n == null ? 0 : n;
+                }
             }
 
             double keysWritten = registry.get("rocksdb.number.keys.written").functionCounter().count();
@@ -258,30 +264,37 @@ class RocksDBMetricsTortureIntegrationTest {
             double compactBytes = registry.get("rocksdb.compact.write.bytes").functionCounter().count();
             double backgroundErrors = registry.get("rocksdb.background-errors").gauge().value();
             double liveSstBytes = registry.get("rocksdb.live-sst-files-size").gauge().value();
+            long keysWrittenByWorkload = workload.keysWritten.sum();
+            long getsByWorkload = workload.gets.sum();
+            long flushes = workload.flushes.sum();
+            long compactions = workload.compactions.sum();
+            var finalState = new byte[KEY_COUNT][];
+            for (int i = 0; i < KEY_COUNT; i++) {
+                finalState[i] = db.get(key(i));
+            }
 
             // Then
             assertThat(failures).isEmpty();
             assertThat(scrapes).isPositive();
             // Tickers are exact (fetch_add per core): they must match the workload to the unit.
-            assertThat(keysWritten).isEqualTo(workload.keysWritten.sum());
-            assertThat(keysRead).isEqualTo(workload.gets.sum());
+            assertThat(keysWritten).isEqualTo(keysWrittenByWorkload);
+            assertThat(keysRead).isEqualTo(getsByWorkload);
             // Histograms are not (see HISTOGRAM_COUNTERS): they may lose updates under contention, never gain any.
-            assertThat(getCount).isPositive().isLessThanOrEqualTo(workload.gets.sum());
+            assertThat(getCount).isPositive().isLessThanOrEqualTo(getsByWorkload);
             assertThat(flushBytes).isPositive();
             assertThat(compactBytes).isPositive();
             assertThat(backgroundErrors).isZero();
             assertThat(liveSstBytes).isPositive();
-            assertThat(workload.flushes.sum()).isPositive();
-            assertThat(workload.compactions.sum()).isPositive();
-            for (int i = 0; i < KEY_COUNT; i++) {
-                assertThat(db.get(key(i))).as("key %d", i).isEqualTo(expected[i]);
-            }
+            assertThat(flushes).isPositive();
+            assertThat(compactions).isPositive();
+            assertThat(finalState).isDeepEqualTo(expected);
         } finally {
             executor.shutdownNow();
         }
     }
 
     @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
     void closingTheDatabaseDuringAScrapeStormTurnsMetersNaN(@TempDir Path dir) throws Exception {
         // Given
         int rounds = 20;
@@ -295,29 +308,33 @@ class RocksDBMetricsTortureIntegrationTest {
                 var registry = new SimpleMeterRegistry();
                 var stop = new AtomicBoolean();
                 var nanAllowed = new AtomicBoolean();
-                try (var options = tortureOptions()) {
-                    ReadWriteDB db = RocksDB.openReadWrite(dir.resolve("round-" + round), options);
-                    var metrics = RocksDBMetrics.builder(db).statistics(options).build();
-                    metrics.bindTo(registry);
-                    List<Future<Long>> scrapers = new ArrayList<>();
-                    for (int s = 0; s < SCRAPERS; s++) {
-                        scrapers.add(executor.submit(() -> scrapeUntil(registry, stop, nanAllowed)));
-                    }
-                    for (int i = 0; i < 1_000; i++) {
-                        db.put(key(i), bytes("v" + i));
-                        db.get(key(i));
-                    }
-                    nanAllowed.set(true); // from here on a scrape may observe the closed database
-                    db.close();
-                    Thread.sleep(10);
-                    stop.set(true);
-                    for (Future<Long> f : scrapers) {
-                        collect(f, failures);
+                List<Future<Long>> scrapers = new ArrayList<>();
+                // db.close() below is the action under test; the try-with-resources close is then a no-op, and only
+                // closes the database if something failed before it
+                try (var options = tortureOptions();
+                     ReadWriteDB db = RocksDB.openReadWrite(dir.resolve("round-" + round), options);
+                     var metrics = RocksDBMetrics.builder(db).statistics(options).build()) {
+                    try {
+                        metrics.bindTo(registry);
+                        for (int s = 0; s < SCRAPERS; s++) {
+                            scrapers.add(executor.submit(() -> scrapeUntil(registry, stop, nanAllowed)));
+                        }
+                        for (int i = 0; i < 1_000; i++) {
+                            db.put(key(i), bytes("v" + i));
+                            db.get(key(i));
+                        }
+                        nanAllowed.set(true); // from here on a scrape may observe the closed database
+                        db.close();
+                        Thread.sleep(10);
+                    } finally {
+                        stop.set(true);
+                        for (Future<Long> f : scrapers) {
+                            collect(f, failures);
+                        }
                     }
                     for (Meter meter : registry.getMeters()) {
                         afterClose.add(meter instanceof FunctionCounter c ? c.count() : ((Gauge) meter).value());
                     }
-                    metrics.close();
                 }
             }
 

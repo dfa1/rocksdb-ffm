@@ -145,9 +145,11 @@ public final class RocksDBMetrics implements MeterBinder, AutoCloseable {
     /// @throws IllegalStateException if a meter with the same name and tags is already registered
     @Override
     public synchronized void bindTo(MeterRegistry registry) {
-        // requireAbsent + register must be atomic against other binders on the same registry: otherwise two binders
-        // with the same tags both pass the check, Micrometer hands the loser the winner's meter, and the loser's
-        // rollback below removes it from under the winner. Micrometer locks a private object, never the registry.
+        // requireAbsent + register must be atomic against other RocksDBMetrics binders on the same registry: otherwise
+        // two binders with the same tags both pass the check, Micrometer hands the loser the winner's meter, and the
+        // loser's rollback below removes it from under the winner. Micrometer locks a private object, never the
+        // registry. Code that registers meters without this lock (another MeterBinder racing on the same names) is
+        // not covered: give each source its own names or tags.
         synchronized (registry) {
             int start = bound.size();
             try {

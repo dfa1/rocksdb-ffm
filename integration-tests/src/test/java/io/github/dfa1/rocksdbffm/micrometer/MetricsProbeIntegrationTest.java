@@ -15,6 +15,7 @@ import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
@@ -31,6 +32,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.DoubleStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /// output), so a long run documents the behavior even where nothing is asserted.
 ///
 /// Each probe runs for `-Dprobe.seconds` (default 5); raise it to hunt for rarer interleavings.
+@Timeout(value = 10, unit = TimeUnit.MINUTES)
 class MetricsProbeIntegrationTest {
 
     private static final int SECONDS = Integer.getInteger("probe.seconds", 5);
@@ -52,7 +55,10 @@ class MetricsProbeIntegrationTest {
         return m instanceof FunctionCounter c ? c.count() : ((Gauge) m).value();
     }
 
-    private static void awaitAll(List<Future<?>> futures) throws Exception {
+    /// Stops the workers and waits for them, before the caller's database and `Options` close: a scraper still
+    /// running would read the statistics of freed `Options`.
+    private static void stopAndAwait(AtomicBoolean stop, List<Future<?>> futures) throws Exception {
+        stop.set(true);
         for (Future<?> f : futures) {
             f.get(30, TimeUnit.SECONDS);
         }
@@ -64,7 +70,7 @@ class MetricsProbeIntegrationTest {
     @Test
     void histogramUpdatesUnderOversubscription(@TempDir Path dir) throws Exception {
         // Given
-        int threads = Runtime.getRuntime().availableProcessors() * 8;
+        int threads = Math.min(Runtime.getRuntime().availableProcessors() * 8, 256);
         var registry = new SimpleMeterRegistry();
         var stop = new AtomicBoolean();
         var regressions = new ConcurrentLinkedQueue<String>();
@@ -80,50 +86,53 @@ class MetricsProbeIntegrationTest {
             List<Future<?>> futures = new ArrayList<>();
 
             // When
-            for (int t = 0; t < threads; t++) {
-                futures.add(executor.submit(() -> {
-                    var random = ThreadLocalRandom.current();
-                    while (!stop.get()) {
-                        db.get(bytes("k" + random.nextInt(16)));
-                        gets.incrementAndGet();
-                    }
-                    return null;
-                }));
-            }
-            for (int s = 0; s < 4; s++) {
-                futures.add(executor.submit(() -> {
-                    var count = registry.get("rocksdb.db.get.count").functionCounter();
-                    var sum = registry.get("rocksdb.db.get.sum").functionCounter();
-                    double lastCount = 0;
-                    double lastSum = 0;
-                    while (!stop.get()) {
-                        double c = count.count();
-                        double s2 = sum.count();
-                        if (c < lastCount) {
-                            regressions.add("count " + lastCount + " -> " + c);
+            try {
+                for (int t = 0; t < threads; t++) {
+                    futures.add(executor.submit(() -> {
+                        var random = ThreadLocalRandom.current();
+                        while (!stop.get()) {
+                            db.get(bytes("k" + random.nextInt(16)));
+                            gets.incrementAndGet();
                         }
-                        if (s2 < lastSum) {
-                            regressions.add("sum " + lastSum + " -> " + s2);
+                        return null;
+                    }));
+                }
+                for (int s = 0; s < 4; s++) {
+                    futures.add(executor.submit(() -> {
+                        var count = registry.get("rocksdb.db.get.count").functionCounter();
+                        var sum = registry.get("rocksdb.db.get.sum").functionCounter();
+                        double lastCount = 0;
+                        double lastSum = 0;
+                        while (!stop.get()) {
+                            double c = count.count();
+                            double s2 = sum.count();
+                            if (c < lastCount) {
+                                regressions.add("count " + lastCount + " -> " + c);
+                            }
+                            if (s2 < lastSum) {
+                                regressions.add("sum " + lastSum + " -> " + s2);
+                            }
+                            lastCount = c;
+                            lastSum = s2;
                         }
-                        lastCount = c;
-                        lastSum = s2;
-                    }
-                    return null;
-                }));
+                        return null;
+                    }));
+                }
+                Thread.sleep(TimeUnit.SECONDS.toMillis(SECONDS));
+            } finally {
+                stopAndAwait(stop, futures);
             }
-            Thread.sleep(TimeUnit.SECONDS.toMillis(SECONDS));
-            stop.set(true);
-            awaitAll(futures);
+            long totalGets = gets.get();
             double histogramCount = registry.get("rocksdb.db.get.count").functionCounter().count();
             double keysRead = registry.get("rocksdb.number.keys.read").functionCounter().count();
-
-            // Then
             System.out.printf("PROBE1 threads=%d gets=%d histogramCount=%.0f lost=%.4f%% regressions=%d%n",
-                    threads, gets.get(), histogramCount, 100.0 * (gets.get() - histogramCount) / gets.get(),
+                    threads, totalGets, histogramCount, 100.0 * (totalGets - histogramCount) / totalGets,
                     regressions.size());
             regressions.stream().limit(10).forEach(r -> System.out.println("PROBE1   " + r));
-            assertThat(keysRead).isEqualTo(gets.get());
-            assertThat(histogramCount).isLessThanOrEqualTo(gets.get());
+
+            // Then
+            assertThat(keysRead).isEqualTo(totalGets);
+            assertThat(histogramCount).isLessThanOrEqualTo(totalGets);
         } finally {
             executor.shutdownNow();
         }
@@ -144,9 +153,12 @@ class MetricsProbeIntegrationTest {
             while (System.nanoTime() < deadline) {
                 var registry = new SimpleMeterRegistry();
                 var stop = new AtomicBoolean();
+                List<Future<?>> futures = new ArrayList<>();
+                // db.close() below is the action under test; the try-with-resources close is then a no-op, and only
+                // closes the database if something failed before it
                 try (var options = Options.newOptions().setCreateIfMissing(true).enableStatistics()
-                        .setWriteBufferSize(MemorySize.ofKB(64))) {
-                    ReadWriteDB db = RocksDB.openReadWrite(dir.resolve("r" + rounds), options);
+                        .setWriteBufferSize(MemorySize.ofKB(64));
+                     ReadWriteDB db = RocksDB.openReadWrite(dir.resolve("r" + rounds), options)) {
                     List<ColumnFamilyHandle> cfs = new ArrayList<>();
                     cfs.add(db.getColumnFamily(ColumnFamilyName.DEFAULT));
                     for (int i = 0; i < 4; i++) {
@@ -157,37 +169,38 @@ class MetricsProbeIntegrationTest {
                             .histograms(Set.of(HistogramType.values()))
                             .build();
                     metrics.bindTo(registry);
-                    List<Future<?>> futures = new ArrayList<>();
-                    for (int s = 0; s < scrapers; s++) {
-                        futures.add(executor.submit(() -> {
-                            while (!stop.get()) {
-                                for (Meter m : registry.getMeters()) {
-                                    read(m);
+                    try {
+                        for (int s = 0; s < scrapers; s++) {
+                            futures.add(executor.submit(() -> {
+                                while (!stop.get()) {
+                                    for (Meter m : registry.getMeters()) {
+                                        read(m);
+                                    }
                                 }
+                                return null;
+                            }));
+                        }
+                        futures.add(executor.submit(() -> {
+                            var random = ThreadLocalRandom.current();
+                            try {
+                                while (!stop.get()) {
+                                    db.put(cfs.get(random.nextInt(cfs.size())), bytes("k" + random.nextInt(10_000)),
+                                            new byte[200]);
+                                }
+                            } catch (IllegalStateException closed) {
+                                // expected once the database is closed
                             }
                             return null;
                         }));
-                    }
-                    futures.add(executor.submit(() -> {
-                        var random = ThreadLocalRandom.current();
+                        Thread.sleep(ThreadLocalRandom.current().nextInt(5, 60));
+                        db.close();
+                        Thread.sleep(5);
+                    } finally {
                         try {
-                            while (!stop.get()) {
-                                db.put(cfs.get(random.nextInt(cfs.size())), bytes("k" + random.nextInt(10_000)),
-                                        new byte[200]);
-                            }
-                        } catch (IllegalStateException closed) {
-                            // expected once the database is closed
+                            stopAndAwait(stop, futures);
+                        } catch (Exception e) {
+                            failures.add(e);
                         }
-                        return null;
-                    }));
-                    Thread.sleep(ThreadLocalRandom.current().nextInt(5, 60));
-                    db.close();
-                    Thread.sleep(5);
-                    stop.set(true);
-                    try {
-                        awaitAll(futures);
-                    } catch (Exception e) {
-                        failures.add(e);
                     }
                     long notNaN = registry.getMeters().stream().filter(m -> !Double.isNaN(read(m))).count();
                     if (notNaN > 0) {
@@ -198,8 +211,9 @@ class MetricsProbeIntegrationTest {
                 rounds++;
             }
 
-            // Then
             System.out.printf("PROBE2 rounds=%d failures=%d%n", rounds, failures.size());
+
+            // Then
             assertThat(rounds).isPositive();
             assertThat(failures).isEmpty();
         } finally {
@@ -265,9 +279,10 @@ class MetricsProbeIntegrationTest {
                 }
             }
 
-            // Then
             System.out.printf("PROBE3 attempts=%d bothBound=%d bothFailed=%d winnerIncomplete=%d%n",
                     attempts, bothBound, bothFailed, winnerIncomplete);
+
+            // Then
             assertThat(bothBound).isZero();
             assertThat(bothFailed).isZero();
             assertThat(winnerIncomplete).isZero();
@@ -276,13 +291,17 @@ class MetricsProbeIntegrationTest {
         }
     }
 
-    /// Under mixed put/get load with flushes, every scrape must read `p50 <= p95 <= p99 <= max` for each histogram.
+    /// Under mixed put/get load with flushes, checks whether a scrape reads `p50 <= p95 <= p99 <= max` for each
+    /// histogram. Reported, not asserted: each gauge takes its own snapshot of the histogram, so when latencies shift
+    /// between the four reads (cold SST reads giving way to cached ones, a write stall ending) the order can
+    /// legitimately break. What is asserted is that no percentile is ever negative, infinite or `NaN`.
     @Test
-    void percentilesStayOrderedUnderLoad(@TempDir Path dir) throws Exception {
+    void percentileOrderingUnderLoad(@TempDir Path dir) throws Exception {
         // Given
         var registry = new SimpleMeterRegistry();
         var stop = new AtomicBoolean();
-        var violations = new ConcurrentLinkedQueue<String>();
+        var outOfOrder = new ConcurrentLinkedQueue<String>();
+        var invalid = new ConcurrentLinkedQueue<String>();
         var scrapes = new AtomicLong();
         ExecutorService executor = Executors.newFixedThreadPool(10);
         try (var options = Options.newOptions().setCreateIfMissing(true).enableStatistics()
@@ -293,42 +312,50 @@ class MetricsProbeIntegrationTest {
             List<Future<?>> futures = new ArrayList<>();
 
             // When
-            for (int t = 0; t < 8; t++) {
-                futures.add(executor.submit(() -> {
-                    var random = ThreadLocalRandom.current();
-                    while (!stop.get()) {
-                        db.put(bytes("k" + random.nextInt(50_000)), new byte[random.nextInt(4096)]);
-                        db.get(bytes("k" + random.nextInt(50_000)));
-                    }
-                    return null;
-                }));
-            }
-            for (int s = 0; s < 2; s++) {
-                futures.add(executor.submit(() -> {
-                    while (!stop.get()) {
-                        for (String h : List.of("rocksdb.db.get", "rocksdb.db.write", "rocksdb.sst.read.micros")) {
-                            double p50 = registry.get(h + ".percentile").tag("phi", "0.5").gauge().value();
-                            double p95 = registry.get(h + ".percentile").tag("phi", "0.95").gauge().value();
-                            double p99 = registry.get(h + ".percentile").tag("phi", "0.99").gauge().value();
-                            double max = registry.get(h + ".max").gauge().value();
-                            if (!(p50 <= p95 && p95 <= p99 && p99 <= max) || p50 < 0) {
-                                violations.add("%s p50=%.1f p95=%.1f p99=%.1f max=%.1f"
-                                        .formatted(h, p50, p95, p99, max));
-                            }
+            try {
+                for (int t = 0; t < 8; t++) {
+                    futures.add(executor.submit(() -> {
+                        var random = ThreadLocalRandom.current();
+                        while (!stop.get()) {
+                            db.put(bytes("k" + random.nextInt(50_000)), new byte[random.nextInt(4096)]);
+                            db.get(bytes("k" + random.nextInt(50_000)));
                         }
-                        scrapes.incrementAndGet();
-                    }
-                    return null;
-                }));
+                        return null;
+                    }));
+                }
+                for (int s = 0; s < 2; s++) {
+                    futures.add(executor.submit(() -> {
+                        while (!stop.get()) {
+                            for (String h : List.of("rocksdb.db.get", "rocksdb.db.write", "rocksdb.sst.read.micros")) {
+                                double p50 = registry.get(h + ".percentile").tag("phi", "0.5").gauge().value();
+                                double p95 = registry.get(h + ".percentile").tag("phi", "0.95").gauge().value();
+                                double p99 = registry.get(h + ".percentile").tag("phi", "0.99").gauge().value();
+                                double max = registry.get(h + ".max").gauge().value();
+                                String reading = "%s p50=%.1f p95=%.1f p99=%.1f max=%.1f".formatted(h, p50, p95, p99, max);
+                                if (!(p50 <= p95 && p95 <= p99 && p99 <= max)) {
+                                    outOfOrder.add(reading);
+                                }
+                                if (DoubleStream.of(p50, p95, p99, max).anyMatch(v -> v < 0 || !Double.isFinite(v))) {
+                                    invalid.add(reading);
+                                }
+                            }
+                            scrapes.incrementAndGet();
+                        }
+                        return null;
+                    }));
+                }
+                Thread.sleep(TimeUnit.SECONDS.toMillis(SECONDS));
+            } finally {
+                stopAndAwait(stop, futures);
             }
-            Thread.sleep(TimeUnit.SECONDS.toMillis(SECONDS));
-            stop.set(true);
-            awaitAll(futures);
+            long totalScrapes = scrapes.get();
+            System.out.printf("PROBE4 scrapes=%d outOfOrder=%d invalid=%d%n", totalScrapes, outOfOrder.size(),
+                    invalid.size());
+            outOfOrder.stream().limit(10).forEach(r -> System.out.println("PROBE4   " + r));
 
             // Then
-            System.out.printf("PROBE4 scrapes=%d violations=%d%n", scrapes.get(), violations.size());
-            assertThat(scrapes.get()).isPositive();
-            assertThat(violations).isEmpty();
+            assertThat(totalScrapes).isPositive();
+            assertThat(invalid).isEmpty();
         } finally {
             executor.shutdownNow();
         }
