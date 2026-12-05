@@ -89,20 +89,22 @@ public abstract class NativeObject implements AutoCloseable {
         release(null);
     }
 
-    /// [#release()] that, between the swap and the native release, waits for a grace period of `gracePeriod`: by
-    /// then no call that read the old pointer is still running, because every call that can use this object enters
-    /// that domain before it reads the pointer. How a column family handle that is dropped while its database stays
-    /// open is retired.
+    /// [#release()] that, between the swap and the native release, runs `gracePeriod` instead of [#awaitCalls()]: it
+    /// waits until no call that read the old pointer is still running, because every call that can use this object
+    /// enters a domain before it reads the pointer. How an argument object (a column family handle, a snapshot) is
+    /// retired while its database stays open: the caller names the domains to wait on.
     ///
-    /// Must not be called from inside a section of `gracePeriod` on the calling thread.
+    /// Must not be called from inside a section of a domain `gracePeriod` waits on, on the calling thread.
     ///
-    /// @param gracePeriod the domain to wait on, or `null` to release at once
-    void release(SrcuDomain gracePeriod) {
+    /// @param gracePeriod what to wait for, or `null` for [#awaitCalls()]
+    void release(Runnable gracePeriod) {
         MemorySegment ptr = owningPointer.getAndSet(MemorySegment.NULL);
         if (!MemorySegment.NULL.equals(ptr)) {
             try {
                 if (gracePeriod != null) {
-                    gracePeriod.synchronize();
+                    gracePeriod.run();
+                } else {
+                    awaitCalls();
                 }
                 tryClose(ptr);
             } catch (Throwable throwable) {
@@ -112,6 +114,12 @@ public abstract class NativeObject implements AutoCloseable {
                 LOG.log(System.Logger.Level.ERROR, getClass().getSimpleName() + ".close() failed", throwable);
             }
         }
+    }
+
+    /// Waits until no call on this object is still running, called by [#release()] after the pointer swap and before
+    /// [#tryClose(MemorySegment)]. Does nothing by default: an object that receives no calls of its own has nothing to
+    /// wait for. A database, and every child that receives calls, waits for a grace period of its own domain.
+    void awaitCalls() {
     }
 
     /// Called exactly once with the non-NULL pointer when this object is closed. Implementations release everything

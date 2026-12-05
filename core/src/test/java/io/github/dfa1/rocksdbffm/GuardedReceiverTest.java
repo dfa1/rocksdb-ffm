@@ -56,6 +56,11 @@ class GuardedReceiverTest {
     }
 
     @SuppressWarnings("unused")
+    private static long second(MemorySegment first, MemorySegment second) {
+        return first.address() + second.address();
+    }
+
+    @SuppressWarnings("unused")
     private static void block(MemorySegment first) throws InterruptedException {
         INSIDE.countDown();
         RELEASE.await();
@@ -148,6 +153,25 @@ class GuardedReceiverTest {
             assertThat(graceFinishedEarly).isFalse();
             assertThat(databaseGraceFinished).isTrue();
             assertThat(child.domain().openSections()).isZero();
+        }
+    }
+
+    @Test
+    void theReceiverIsTheFirstWrapperWithADomain_notNecessarilyTheFirstArgument(@TempDir Path dir) throws Throwable {
+        // Given -- like BackupEngine's call: a domain-less object first, the database second
+        var sum = NativeLibrary.guard(handle("second", long.class, MemorySegment.class, MemorySegment.class),
+                Receiver.BASE_DB, Domainless.class, NativeDB.class);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, opts)) {
+            var engine = new Domainless(db.ptr());
+            NativeDB receiver = db;
+
+            // When
+            long result = (long) sum.invokeExact(engine, receiver);
+
+            // Then -- the database's pointer came from dbPtr(), the engine's from ptr(), both inside the section
+            assertThat(result).isEqualTo(engine.ptr().address() + db.dbPtr().address());
+            assertThat(db.domain().openSections()).isZero();
         }
     }
 

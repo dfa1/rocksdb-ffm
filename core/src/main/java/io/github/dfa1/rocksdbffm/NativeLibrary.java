@@ -59,8 +59,10 @@ public class NativeLibrary {
     ///
     /// The handle takes wrapper objects where the native function takes pointers: its first `wrappers.length`
     /// parameters, each declared `ADDRESS` in `fd`, are of the classes in `wrappers`, in order. The remaining
-    /// parameters are those of `fd`. The first wrapper is the receiver: a [NativeDB] (its [SrcuDomain]), or a child
-    /// that receives calls (its [ChildDomain]). The rest are any [NativeObject]. Called, the handle runs, in order:
+    /// parameters are those of `fd`. The receiver is the first wrapper that has a domain: a [NativeDB] (its
+    /// [SrcuDomain]), or a child that receives calls (its [ChildDomain]); wrappers before it have none (a
+    /// [BackupEngine] takes the database as its second argument). The rest are any [NativeObject]. Called, the handle
+    /// runs, in order:
     ///
     /// 1. `enter()` on the receiver's domain;
     /// 2. each wrapper's pointer accessor, so each pointer is read inside the section and a closed object throws
@@ -83,7 +85,7 @@ public class NativeLibrary {
     /// @param name     the C symbol, as declared in `rocksdb/c.h`
     /// @param fd       the native signature of `name`
     /// @param receiver which pointer of the first wrapper the symbol takes
-    /// @param wrappers the classes of the leading wrapper arguments: the receiver first
+    /// @param wrappers the classes of the leading wrapper arguments, the receiver among them
     /// @return a handle invoking `name` inside the receiver's domain
     /// @throws UnsatisfiedLinkError    if `librocksdb` does not export `name`
     /// @throws IllegalArgumentException if `receiver` and `wrappers` do not match the leading `ADDRESS` parameters of `fd`
@@ -111,35 +113,55 @@ public class NativeLibrary {
                         + wrappers[i].getName() + " for " + type.parameterType(i).getName());
             }
         }
-        Class<?> owner = wrappers[0];
-        boolean database = NativeDB.class.isAssignableFrom(owner);
+        int owner = ownerIndex(wrappers);
+        Class<?> ownerClass = wrappers[owner];
+        boolean database = NativeDB.class.isAssignableFrom(ownerClass);
         if (receiver == Receiver.BASE_DB && !database) {
-            throw new IllegalArgumentException("only a NativeDB has a base rocksdb_t*: " + owner.getName());
+            throw new IllegalArgumentException("only a NativeDB has a base rocksdb_t*: " + ownerClass.getName());
         }
         Class<? extends Domain> domainType = database ? SrcuDomain.class : ChildDomain.class;
         try {
-            // (R) -> the receiver's concrete domain class, never the Domain interface: the hot path stays monomorphic
-            MethodHandle domainOf = LOOKUP.findVirtual(database ? NativeDB.class : owner, "domain", MethodType.methodType(domainType))
-                    .asType(MethodType.methodType(domainType, owner));
+            // (Wowner) -> the owner's concrete domain class, never the Domain interface: the hot path stays monomorphic
+            MethodHandle domainOf = LOOKUP.findVirtual(database ? NativeDB.class : ownerClass, "domain", MethodType.methodType(domainType))
+                    .asType(MethodType.methodType(domainType, ownerClass));
             // (W0, ..., rest) -> R, each pointer read inside the section
             MethodHandle body = downcall;
             for (int i = 0; i < wrappers.length; i++) {
-                body = MethodHandles.filterArguments(body, i, accessor(wrappers[i], i == 0 ? receiver : null));
+                body = MethodHandles.filterArguments(body, i, accessor(wrappers[i], i == owner ? receiver : null));
             }
-            // (int token, W0, ..., rest) -> R, and the exit that runs whether it returns or throws
-            body = MethodHandles.dropArguments(body, 0, int.class);
-            body = MethodHandles.tryFinally(body, exitCleanup(type.returnType(), domainType, domainOf, owner));
-            // (W0, ..., rest) -> R: the token comes from entering the receiver's domain first
+            // (W0, ..., int token, Wowner, ..., rest) -> R, and the exit that runs whether it returns or throws
+            body = MethodHandles.dropArguments(body, owner, int.class);
+            body = MethodHandles.tryFinally(body, exitCleanup(type.returnType(), domainType, domainOf, wrappers, owner));
+            // (W0, ..., rest) -> R: the token comes from entering the owner's domain first, before any pointer is read
             MethodHandle enter = MethodHandles.filterArguments(
                     LOOKUP.findVirtual(domainType, "enter", MethodType.methodType(int.class)), 0, domainOf);
-            return MethodHandles.foldArguments(body, enter);
+            return MethodHandles.foldArguments(body, owner, enter);
         } catch (ReflectiveOperationException e) {
             throw new IllegalArgumentException("a guarded receiver needs a package-private `" + domainType.getSimpleName()
-                    + " domain()`: " + owner.getName(), e);
+                    + " domain()`: " + ownerClass.getName(), e);
         }
     }
 
-    /// `receiver` is `null` for every wrapper but the first.
+    /// The first wrapper that has a domain, the one the call enters: a database, or a child that receives calls. Wrappers
+    /// before it have none (a `BackupEngine` takes the database it backs up as its second argument).
+    private static int ownerIndex(Class<?>[] wrappers) {
+        for (int i = 0; i < wrappers.length; i++) {
+            if (NativeDB.class.isAssignableFrom(wrappers[i])) {
+                return i;
+            }
+            try {
+                if (wrappers[i].getDeclaredMethod("domain").getReturnType() == ChildDomain.class) {
+                    return i;
+                }
+            } catch (NoSuchMethodException _) {
+                // no domain: an argument only
+            }
+        }
+        throw new IllegalArgumentException("a guarded handle needs a wrapper with a domain, a NativeDB or a child with a package-private "
+                + "`ChildDomain domain()`: " + java.util.Arrays.toString(wrappers));
+    }
+
+    /// `receiver` is `null` for every wrapper but the owner.
     private static MethodHandle accessor(Class<?> wrapper, Receiver receiver) throws ReflectiveOperationException {
         String method;
         Class<?> declaring;
@@ -157,18 +179,22 @@ public class NativeLibrary {
                 .asType(MethodType.methodType(MemorySegment.class, wrapper));
     }
 
-    /// `(Throwable, R, int, W0) -> R` (without the `R` for a void call): ends the section, passes the result on.
+    /// `(Throwable, R, W0, ..., int, Wowner) -> R` (without the `R` for a void call): ends the section, passes the result
+    /// on. The parameters after `R` are the leading parameters of the guarded body, as `tryFinally` requires.
     private static MethodHandle exitCleanup(Class<?> returnType, Class<? extends Domain> domainType, MethodHandle domainOf,
-                                            Class<?> owner) throws ReflectiveOperationException {
-        // (W0, int) -> void, then (int, W0) -> void
+                                            Class<?>[] wrappers, int owner) throws ReflectiveOperationException {
+        // (Wowner, int) -> void, then (int, Wowner) -> void
         MethodHandle exit = MethodHandles.filterArguments(
                 LOOKUP.findVirtual(domainType, "exit", MethodType.methodType(void.class, int.class)), 0, domainOf);
-        exit = MethodHandles.permuteArguments(exit, MethodType.methodType(void.class, int.class, owner), 1, 0);
+        exit = MethodHandles.permuteArguments(exit, MethodType.methodType(void.class, int.class, wrappers[owner]), 1, 0);
+        // (W0, ..., W(owner - 1), int, Wowner) -> void
+        exit = MethodHandles.dropArguments(exit, 0, java.util.Arrays.copyOfRange(wrappers, 0, owner));
         if (returnType == void.class) {
             return MethodHandles.dropArguments(exit, 0, Throwable.class);
         }
         MethodHandle result = MethodHandles.dropArguments(MethodHandles.identity(returnType), 0, Throwable.class);
-        return MethodHandles.foldArguments(MethodHandles.dropArguments(result, 2, int.class, owner), 2, exit);
+        result = MethodHandles.dropArguments(result, 2, exit.type().parameterList());
+        return MethodHandles.foldArguments(result, 2, exit);
     }
 
     /// Creates a global-lifetime upcall stub for the private static method `name` of the calling class, whose Java

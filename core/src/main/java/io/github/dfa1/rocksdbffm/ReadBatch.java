@@ -126,6 +126,10 @@ public final class ReadBatch implements AutoCloseable {
         if (n == 0) {
             return List.of();
         }
+        // Explicit section on the database's domain, not a guarded handle: it spans the values mapped out of the pinned
+        // slices after the downcall, and a batch is no domain owner (it is confined to one thread, so its own close cannot race).
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena callArena = Arena.ofConfined()) {
             MemorySegment cfPtr = cf.ptr();
             for (int i = 0; i < n; i++) {
@@ -133,11 +137,13 @@ public final class ReadBatch implements AutoCloseable {
                 writeKeySlot(i, NativeCalls.toNative(callArena, key), key.length);
             }
             NativeCalls.requireNoNullEntries(keysArr, n, "ReadBatch keys array");
-            MH_BATCHED_MULTI_GET_CF.invokeExact(db.dbPtr(), readOptions.readPtr(), cfPtr, (long) n,
+            MH_BATCHED_MULTI_GET_CF.invokeExact(guard.dbPtr(), readOptions.readPtr(), cfPtr, (long) n,
                     keysArr, keySizesArr, valuesArr, errsArr, false);
             return collectBytes(n);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("ReadBatch.get failed", t);
+        } finally {
+            guard.exit(token);
         }
     }
 
@@ -174,6 +180,10 @@ public final class ReadBatch implements AutoCloseable {
         if (n == 0) {
             return List.of();
         }
+        // Explicit section on the database's domain, not a guarded handle: it spans the values mapped out of the pinned
+        // slices after the downcall, and a batch is no domain owner (it is confined to one thread, so its own close cannot race).
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try {
             MemorySegment cfPtr = cf.ptr();
             for (int i = 0; i < n; i++) {
@@ -181,11 +191,13 @@ public final class ReadBatch implements AutoCloseable {
                 writeKeySlot(i, MemorySegment.ofBuffer(key), key.remaining());
             }
             NativeCalls.requireNoNullEntries(keysArr, n, "ReadBatch keys array");
-            MH_BATCHED_MULTI_GET_CF.invokeExact(db.dbPtr(), readOptions.readPtr(), cfPtr, (long) n,
+            MH_BATCHED_MULTI_GET_CF.invokeExact(guard.dbPtr(), readOptions.readPtr(), cfPtr, (long) n,
                     keysArr, keySizesArr, valuesArr, errsArr, false);
             return collectBuffers(n, values);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("ReadBatch.get failed", t);
+        } finally {
+            guard.exit(token);
         }
     }
 
@@ -243,6 +255,10 @@ public final class ReadBatch implements AutoCloseable {
         if (n == 0) {
             return List.of();
         }
+        // Explicit section on the database's domain, not a guarded handle: it spans the values mapped out of the pinned
+        // slices after the downcall, and a batch is no domain owner (it is confined to one thread, so its own close cannot race).
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try {
             MemorySegment cfPtr = cf.ptr();
             for (int i = 0; i < n; i++) {
@@ -250,11 +266,13 @@ public final class ReadBatch implements AutoCloseable {
                 writeKeySlot(i, key, key.byteSize());
             }
             NativeCalls.requireNoNullEntries(keysArr, n, "ReadBatch keys array");
-            MH_BATCHED_MULTI_GET_CF.invokeExact(db.dbPtr(), readOptions.readPtr(), cfPtr, (long) n,
+            MH_BATCHED_MULTI_GET_CF.invokeExact(guard.dbPtr(), readOptions.readPtr(), cfPtr, (long) n,
                     keysArr, keySizesArr, valuesArr, errsArr, false);
             return collect(n, fn);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("ReadBatch.get failed", t);
+        } finally {
+            guard.exit(token);
         }
     }
 

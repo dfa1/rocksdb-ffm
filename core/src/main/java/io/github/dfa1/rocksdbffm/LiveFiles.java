@@ -40,8 +40,8 @@ import java.util.NoSuchElementException;
 public final class LiveFiles extends NativeObject implements Iterable<LiveFileInfo> {
 
     /// `const rocksdb_livefiles_t* rocksdb_livefiles(rocksdb_t* db);`
-    private static final MethodHandle MH_LIVEFILES = NativeLibrary.downcall(
-        "rocksdb_livefiles", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_LIVEFILES = NativeLibrary.guardedDowncall(
+        "rocksdb_livefiles", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.BASE_DB, NativeDB.class
     );
     /// `int rocksdb_livefiles_count(const rocksdb_livefiles_t*);`
     private static final MethodHandle MH_COUNT = NativeLibrary.downcall(
@@ -68,9 +68,9 @@ public final class LiveFiles extends NativeObject implements Iterable<LiveFileIn
     ///
     /// @param dbPtr native `rocksdb_t*` to inspect
     /// @return a new [LiveFiles] snapshot; caller must close it
-    static LiveFiles fetch(MemorySegment dbPtr) {
+    static LiveFiles fetch(NativeDB db) {
         try {
-            MemorySegment listPtr = (MemorySegment) MH_LIVEFILES.invokeExact(dbPtr);
+            MemorySegment listPtr = (MemorySegment) MH_LIVEFILES.invokeExact(db);
             int count = (int) MH_COUNT.invokeExact(listPtr);
             return new LiveFiles(listPtr, count);
         } catch (Throwable t) {

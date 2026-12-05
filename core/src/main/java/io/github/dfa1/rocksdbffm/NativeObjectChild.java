@@ -88,6 +88,13 @@ abstract class NativeObjectChild extends NativeObject {
         }
     }
 
+    /// @return the [Domain] the calls on this object count in, or `null` if it receives none: a database, and a child
+    ///         that receives calls ([Transaction], [RocksIterator], ...), have one. A parent's close releases the
+    ///         children that have one first, and retiring an argument object waits on all of them.
+    Domain callDomain() {
+        return null;
+    }
+
     /// @return `true` if the calling thread is inside a call on this object, or on one borrowing from it, that runs
     ///         caller code (an iterator's [Mapper]). Nothing runs caller code by default.
     boolean inUseByCurrentThread() {
@@ -107,7 +114,7 @@ abstract class NativeObjectChild extends NativeObject {
     /// release in progress. When this runs because that parent's own sweep is releasing its children, its pointer
     /// stays valid until the sweep ends. Unregistering is idempotent, so a call that lost the race repeats it harmlessly.
     @Override
-    final void release(SrcuDomain gracePeriod) {
+    final void release(Runnable gracePeriod) {
         synchronized (lock) {
             try {
                 super.release(gracePeriod);

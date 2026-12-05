@@ -17,7 +17,7 @@ import java.nio.file.Path;
 final class RocksDBTracingOperationsBindings {
 
     /// `void rocksdb_start_trace(rocksdb_t* db, rocksdb_env_t* env, const rocksdb_envoptions_t* env_options, const rocksdb_trace_options_t* options, const char* trace_path, char** errptr);`
-    private static final MethodHandle MH_START_TRACE = NativeLibrary.downcall(
+    private static final MethodHandle MH_START_TRACE = NativeLibrary.guardedDowncall(
         "rocksdb_start_trace",
         FunctionDescriptor.ofVoid(
             ValueLayout.ADDRESS,  // db
@@ -25,14 +25,15 @@ final class RocksDBTracingOperationsBindings {
             ValueLayout.ADDRESS,  // env_options
             ValueLayout.ADDRESS,  // options
             ValueLayout.ADDRESS,  // trace_path
-            ValueLayout.ADDRESS) // errptr
+            ValueLayout.ADDRESS),  // errptr
+        Receiver.BASE_DB, NativeDB.class, Env.class, EnvOptions.class, TraceOptions.class
     );
     /// `void rocksdb_end_trace(rocksdb_t* db, char** errptr);`
-    private static final MethodHandle MH_END_TRACE = NativeLibrary.downcall(
-        "rocksdb_end_trace", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_END_TRACE = NativeLibrary.guardedDowncall(
+        "rocksdb_end_trace", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.BASE_DB, NativeDB.class
     );
     /// `void rocksdb_start_io_trace(rocksdb_t* db, rocksdb_env_t* env, const rocksdb_envoptions_t* env_options, const rocksdb_trace_options_t* options, const char* trace_path, char** errptr);`
-    private static final MethodHandle MH_START_IO_TRACE = NativeLibrary.downcall(
+    private static final MethodHandle MH_START_IO_TRACE = NativeLibrary.guardedDowncall(
         "rocksdb_start_io_trace",
         FunctionDescriptor.ofVoid(
             ValueLayout.ADDRESS,  // db
@@ -40,14 +41,15 @@ final class RocksDBTracingOperationsBindings {
             ValueLayout.ADDRESS,  // env_options
             ValueLayout.ADDRESS,  // options
             ValueLayout.ADDRESS,  // trace_path
-            ValueLayout.ADDRESS) // errptr
+            ValueLayout.ADDRESS),  // errptr
+        Receiver.BASE_DB, NativeDB.class, Env.class, EnvOptions.class, TraceOptions.class
     );
     /// `void rocksdb_end_io_trace(rocksdb_t* db, char** errptr);`
-    private static final MethodHandle MH_END_IO_TRACE = NativeLibrary.downcall(
-        "rocksdb_end_io_trace", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_END_IO_TRACE = NativeLibrary.guardedDowncall(
+        "rocksdb_end_io_trace", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.BASE_DB, NativeDB.class
     );
     /// `void rocksdb_start_block_cache_trace(rocksdb_t* db, rocksdb_env_t* env, const rocksdb_envoptions_t* env_options, const rocksdb_trace_options_t* options, const char* trace_path, char** errptr);`
-    private static final MethodHandle MH_START_BLOCK_CACHE_TRACE = NativeLibrary.downcall(
+    private static final MethodHandle MH_START_BLOCK_CACHE_TRACE = NativeLibrary.guardedDowncall(
         "rocksdb_start_block_cache_trace",
         FunctionDescriptor.ofVoid(
             ValueLayout.ADDRESS,  // db
@@ -55,10 +57,11 @@ final class RocksDBTracingOperationsBindings {
             ValueLayout.ADDRESS,  // env_options
             ValueLayout.ADDRESS,  // options
             ValueLayout.ADDRESS,  // trace_path
-            ValueLayout.ADDRESS) // errptr
+            ValueLayout.ADDRESS),  // errptr
+        Receiver.BASE_DB, NativeDB.class, Env.class, EnvOptions.class, TraceOptions.class
     );
     /// `void rocksdb_start_block_cache_trace_with_options(rocksdb_t* db, rocksdb_env_t* env, const rocksdb_envoptions_t* env_options, const rocksdb_block_cache_trace_options_t* options, const rocksdb_block_cache_trace_writer_options_t* writer_options, const char* trace_path, char** errptr);`
-    private static final MethodHandle MH_START_BLOCK_CACHE_TRACE_WITH_OPTIONS = NativeLibrary.downcall(
+    private static final MethodHandle MH_START_BLOCK_CACHE_TRACE_WITH_OPTIONS = NativeLibrary.guardedDowncall(
         "rocksdb_start_block_cache_trace_with_options",
         FunctionDescriptor.ofVoid(
             ValueLayout.ADDRESS,  // db
@@ -67,11 +70,12 @@ final class RocksDBTracingOperationsBindings {
             ValueLayout.ADDRESS,  // options
             ValueLayout.ADDRESS,  // writer_options
             ValueLayout.ADDRESS,  // trace_path
-            ValueLayout.ADDRESS) // errptr
+            ValueLayout.ADDRESS),  // errptr
+        Receiver.BASE_DB, NativeDB.class, Env.class, EnvOptions.class, BlockCacheTraceOptions.class, BlockCacheTraceWriterOptions.class
     );
     /// `void rocksdb_end_block_cache_trace(rocksdb_t* db, char** errptr);`
-    private static final MethodHandle MH_END_BLOCK_CACHE_TRACE = NativeLibrary.downcall(
-        "rocksdb_end_block_cache_trace", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_END_BLOCK_CACHE_TRACE = NativeLibrary.guardedDowncall(
+        "rocksdb_end_block_cache_trace", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.BASE_DB, NativeDB.class
     );
 
     private RocksDBTracingOperationsBindings() {
@@ -91,7 +95,7 @@ final class RocksDBTracingOperationsBindings {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pathSeg = arena.allocateFrom(tracePath.toString());
-            MH_START_TRACE.invokeExact(db.dbPtr(), env.ptr(), envOptions.ptr(), traceOptions.ptr(), pathSeg, err);
+            MH_START_TRACE.invokeExact((NativeDB) db, env, envOptions, traceOptions, pathSeg, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("startTrace failed", t);
@@ -99,16 +103,12 @@ final class RocksDBTracingOperationsBindings {
     }
 
     static void endTrace(RocksDBTracingOperations db) {
-        NativeDB guard = (NativeDB) db;
-        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_END_TRACE.invokeExact(db.dbPtr(), err);
+            MH_END_TRACE.invokeExact((NativeDB) db, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("endTrace failed", t);
-        } finally {
-            guard.exit(token);
         }
     }
 
@@ -126,7 +126,7 @@ final class RocksDBTracingOperationsBindings {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pathSeg = arena.allocateFrom(tracePath.toString());
-            MH_START_IO_TRACE.invokeExact(db.dbPtr(), env.ptr(), envOptions.ptr(), traceOptions.ptr(), pathSeg, err);
+            MH_START_IO_TRACE.invokeExact((NativeDB) db, env, envOptions, traceOptions, pathSeg, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("startIoTrace failed", t);
@@ -134,16 +134,12 @@ final class RocksDBTracingOperationsBindings {
     }
 
     static void endIoTrace(RocksDBTracingOperations db) {
-        NativeDB guard = (NativeDB) db;
-        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_END_IO_TRACE.invokeExact(db.dbPtr(), err);
+            MH_END_IO_TRACE.invokeExact((NativeDB) db, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("endIoTrace failed", t);
-        } finally {
-            guard.exit(token);
         }
     }
 
@@ -161,7 +157,7 @@ final class RocksDBTracingOperationsBindings {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pathSeg = arena.allocateFrom(tracePath.toString());
-            MH_START_BLOCK_CACHE_TRACE.invokeExact(db.dbPtr(), env.ptr(), envOptions.ptr(), traceOptions.ptr(),
+            MH_START_BLOCK_CACHE_TRACE.invokeExact((NativeDB) db, env, envOptions, traceOptions,
                     pathSeg, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
@@ -187,8 +183,7 @@ final class RocksDBTracingOperationsBindings {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pathSeg = arena.allocateFrom(tracePath.toString());
-            MH_START_BLOCK_CACHE_TRACE_WITH_OPTIONS.invokeExact(db.dbPtr(), env.ptr(), envOptions.ptr(),
-                    traceOptions.ptr(), writerOptions.ptr(), pathSeg, err);
+            MH_START_BLOCK_CACHE_TRACE_WITH_OPTIONS.invokeExact((NativeDB) db, env, envOptions, traceOptions, writerOptions, pathSeg, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("startBlockCacheTrace failed", t);
@@ -196,16 +191,12 @@ final class RocksDBTracingOperationsBindings {
     }
 
     static void endBlockCacheTrace(RocksDBTracingOperations db) {
-        NativeDB guard = (NativeDB) db;
-        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_END_BLOCK_CACHE_TRACE.invokeExact(db.dbPtr(), err);
+            MH_END_BLOCK_CACHE_TRACE.invokeExact((NativeDB) db, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("endBlockCacheTrace failed", t);
-        } finally {
-            guard.exit(token);
         }
     }
 }

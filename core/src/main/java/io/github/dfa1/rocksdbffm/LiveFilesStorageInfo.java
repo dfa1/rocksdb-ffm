@@ -30,8 +30,8 @@ import java.util.NoSuchElementException;
 public final class LiveFilesStorageInfo extends NativeObject implements Iterable<LiveFileStorageInfo> {
 
     /// `rocksdb_livefiles_storage_info_t* rocksdb_get_livefiles_storage_info(rocksdb_t* db, const rocksdb_livefiles_storage_info_options_t* options, char** errptr);`
-    private static final MethodHandle MH_GET = NativeLibrary.downcall(
-        "rocksdb_get_livefiles_storage_info", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_GET = NativeLibrary.guardedDowncall(
+        "rocksdb_get_livefiles_storage_info", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.BASE_DB, NativeDB.class
     );
     /// `size_t rocksdb_livefiles_storage_info_count(const rocksdb_livefiles_storage_info_t* info);`
     private static final MethodHandle MH_COUNT = NativeLibrary.downcall(
@@ -53,14 +53,14 @@ public final class LiveFilesStorageInfo extends NativeObject implements Iterable
 
     /// Captures storage info for the database behind `dbPtr`.
     ///
-    /// @param dbPtr      native `rocksdb_t*` to inspect
+    /// @param db         the database to inspect
     /// @param optionsPtr native `rocksdb_livefiles_storage_info_options_t*`, or
     ///                   [MemorySegment#NULL] to use RocksDB's defaults
     /// @return a new [LiveFilesStorageInfo] snapshot; caller must close it
-    static LiveFilesStorageInfo fetch(MemorySegment dbPtr, MemorySegment optionsPtr) {
+    static LiveFilesStorageInfo fetch(NativeDB db, MemorySegment optionsPtr) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MemorySegment listPtr = (MemorySegment) MH_GET.invokeExact(dbPtr, optionsPtr, err);
+            MemorySegment listPtr = (MemorySegment) MH_GET.invokeExact(db, optionsPtr, err);
             NativeCalls.checkError(err);
             long count = (long) MH_COUNT.invokeExact(listPtr);
             return new LiveFilesStorageInfo(listPtr, (int) count);

@@ -105,6 +105,10 @@ public final class Replayer extends NativeObjectChild {
     /// @return a new [Replayer]; caller must close it
     public static Replayer create(RocksDBWriteOperations db, Path tracePath, List<ColumnFamilyHandle> cfs, Env env,
             EnvOptions envOptions) {
+        // Explicit section, not a guarded handle: it spans the replayer's registration as a child, so a close cannot sweep
+        // the children between the downcall and the registration and leak it.
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment cfArr = arena.allocate(ValueLayout.ADDRESS, cfs.size());
@@ -113,11 +117,13 @@ public final class Replayer extends NativeObjectChild {
             }
             MemorySegment pathSeg = arena.allocateFrom(tracePath.toString());
             MemorySegment ptr = (MemorySegment) MH_CREATE.invokeExact(
-                    db.dbPtr(), cfArr, (long) cfs.size(), env.ptr(), envOptions.ptr(), pathSeg, err);
+                    guard.dbPtr(), cfArr, (long) cfs.size(), env.ptr(), envOptions.ptr(), pathSeg, err);
             NativeCalls.checkError(err);
-            return new Replayer((NativeObjectParent) db, List.copyOf(cfs), ptr);
+            return new Replayer(guard, List.copyOf(cfs), ptr);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("Replayer.create failed", t);
+        } finally {
+            guard.exit(token);
         }
     }
 

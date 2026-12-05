@@ -66,13 +66,19 @@ public final class Checkpoint extends NativeObjectChild {
     /// @param db the database to checkpoint
     /// @return a new [Checkpoint] bound to `db`; caller must close it
     public static Checkpoint newCheckpoint(RocksDBReadOperations db) {
+        // Explicit section, not a guarded handle: it spans the checkpoint's registration as a child, so a close cannot sweep
+        // the children between the downcall and the registration and leak it.
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            var ptr = (MemorySegment) MH_CREATE.invokeExact(db.dbPtr(), err);
+            var ptr = (MemorySegment) MH_CREATE.invokeExact(guard.dbPtr(), err);
             NativeCalls.checkError(err);
-            return new Checkpoint((NativeObjectParent) db, ptr);
+            return new Checkpoint(guard, ptr);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("newCheckpoint failed", t);
+        } finally {
+            guard.exit(token);
         }
     }
 

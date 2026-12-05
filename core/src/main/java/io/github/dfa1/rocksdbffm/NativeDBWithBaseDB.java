@@ -40,7 +40,6 @@ abstract class NativeDBWithBaseDB extends NativeDB {
 
     @Override
     protected final void tryClose(MemorySegment ptr) throws Throwable {
-        domain().synchronize();
         tryClose(ptr, baseDb);
     }
 

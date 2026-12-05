@@ -75,12 +75,17 @@ public final class OptimisticTransactionDB extends NativeDBWithBaseDB
     /// @param txnOptions   optimistic transaction options
     /// @return a new [Transaction]; caller must close it
     public Transaction beginTransaction(WriteOptions writeOptions, OptimisticTransactionOptions txnOptions) {
+        // Explicit section, not a guarded handle: it spans the transaction's registration as a child, so a close cannot
+        // sweep the children between the downcall and the registration and leak it.
+        int token = enter();
         try {
             MemorySegment txnPtr = (MemorySegment) MH_BEGIN.invokeExact(
                     ptr(), writeOptions.ptr(), txnOptions.ptr(), MemorySegment.NULL);
             return new Transaction(this, txnPtr, txnOptions.getSetSnapshot());
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("beginTransaction failed", t);
+        } finally {
+            exit(token);
         }
     }
 
