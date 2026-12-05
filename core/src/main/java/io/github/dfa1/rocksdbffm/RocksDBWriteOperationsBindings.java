@@ -104,6 +104,7 @@ final class RocksDBWriteOperationsBindings {
 
     /// byte[] put using the caller's arena.
     static void putBytes(Arena arena, RocksDBWriteOperations db, WriteOptions writeOpts, byte[] key, byte[] value) {
+        NativeDB guard = NativeDB.enter(db);
         try {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment k = NativeCalls.toNative(arena, key);
@@ -112,6 +113,8 @@ final class RocksDBWriteOperationsBindings {
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("put failed", t);
+        } finally {
+            guard.exit();
         }
     }
 
@@ -379,6 +382,12 @@ final class RocksDBWriteOperationsBindings {
     }
 
     static void dropCf(NativeDB db, ColumnFamilyHandle handle) {
+        // Releasing the handle waits for the calls in flight on `db`; from inside a callback one of them is this
+        // thread's own, so the wait would never end.
+        if (NativeDB.inCallback()) {
+            throw new IllegalStateException("a column family cannot be dropped from inside a callback: "
+                    + "drop it once the callback has returned, or from another thread");
+        }
         // Before the native drop: it acts on whichever database the handle belongs to, not on `db`.
         db.requireOwns(handle);
         try (Arena arena = Arena.ofConfined()) {

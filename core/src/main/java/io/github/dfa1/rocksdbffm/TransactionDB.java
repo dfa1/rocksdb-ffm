@@ -491,12 +491,15 @@ public final class TransactionDB extends NativeDBWithBaseDB
     /// @param property the property to query
     /// @return the property value, or empty if not supported
     public Optional<String> getProperty(Property property) {
+        enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment propSeg = arena.allocateFrom(property.propertyName());
             MemorySegment result = (MemorySegment) MH_PROPERTY_VALUE.invokeExact(ptr(), propSeg);
             return NativeCalls.toOptionalString(result);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("getProperty failed", t);
+        } finally {
+            exit();
         }
     }
 
@@ -505,6 +508,7 @@ public final class TransactionDB extends NativeDBWithBaseDB
     /// @param property the property to query
     /// @return the numeric property value, or empty if not supported
     public OptionalLong getLongProperty(Property property) {
+        enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment propSeg = arena.allocateFrom(property.propertyName());
             MemorySegment out = arena.allocate(ValueLayout.JAVA_LONG);
@@ -515,6 +519,8 @@ public final class TransactionDB extends NativeDBWithBaseDB
             return OptionalLong.of(out.get(ValueLayout.JAVA_LONG, 0));
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("getLongProperty failed", t);
+        } finally {
+            exit();
         }
     }
 
@@ -610,10 +616,12 @@ public final class TransactionDB extends NativeDBWithBaseDB
     }
 
     /// Drops the column family identified by `handle`.
-    /// The handle is released by this call and no longer valid for reads/writes.
+    /// The handle is released by this call and no longer valid for reads/writes. Before releasing it, this waits
+    /// for the calls already running on this database to return, so none of them can still be using the handle.
     ///
     /// @param handle handle of the column family to drop
     /// @throws IllegalArgumentException if `handle` does not belong to this database
+    /// @throws IllegalStateException    if called from inside a callback (see `close()`)
     public void dropColumnFamily(ColumnFamilyHandle handle) {
         RocksDBWriteOperationsBindings.dropCf(this, handle);
     }

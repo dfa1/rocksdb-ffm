@@ -717,10 +717,12 @@ public interface RocksDBWriteOperations {
     }
 
     /// Drops the column family identified by `handle`.
-    /// The handle is released by this call and no longer valid for reads/writes.
+    /// The handle is released by this call and no longer valid for reads/writes. Before releasing it, this waits
+    /// for the calls already running on this database to return, so none of them can still be using the handle.
     ///
     /// @param handle handle of the column family to drop
     /// @throws IllegalArgumentException if `handle` does not belong to this database
+    /// @throws IllegalStateException    if called from inside a callback (see `close()`)
     default void dropColumnFamily(ColumnFamilyHandle handle) {
         RocksDBWriteOperationsBindings.dropCf((NativeDB) this, handle);
     }
