@@ -39,6 +39,7 @@ Group id `io.github.dfa1`. Import the BOM once and omit versions everywhere else
 | `rocksdbffm-core`                    | Pure Java — the entire API                   |
 | `rocksdbffm-tool-ldb`                | `LdbTool` (offline DB inspection/admin) + `java -jar` CLI passthrough to bundled `ldb` |
 | `rocksdbffm-tool-sstdump`            | `SstDumpTool` (single SST file inspection) + `java -jar` CLI passthrough to bundled `sst_dump` |
+| `rocksdbffm-micrometer`              | `RocksDBMetrics`, a Micrometer `MeterBinder` for statistics and properties (beta) |
 | `rocksdbffm-native-osx-aarch64`      | `librocksdb.dylib` for macOS on Apple silicon, plus `ldb`/`sst_dump` binaries and their `librocksdb_tools.dylib` |
 | `rocksdbffm-native-linux-x86_64`     | `librocksdb.so` for Linux x86-64, plus `ldb`/`sst_dump` binaries and their `librocksdb_tools.so` |
 | `rocksdbffm-native-linux-aarch64`    | `librocksdb.so` for Linux aarch64, plus `ldb`/`sst_dump` binaries and their `librocksdb_tools.so` |
@@ -489,6 +490,7 @@ return `null` to run that compaction with no filter at all.
 | Event listeners| `Options.addEventListener(EventNotifier)` (callable repeatedly to register several); `EventNotifier` has 8 no-op default methods — `onFlushBegin`, `onFlushCompleted`, `onCompactionBegin`, `onCompactionCompleted`, `onExternalFileIngested`, `onBackgroundError`, `onStallConditionsChanged`, `onMemTableSealed`. Callbacks run on RocksDB background threads; the `*Info` arguments are zero-copy views valid only for the duration of the call — see [explanation.md#background-thread-callbacks](explanation.md#background-thread-callbacks) |
 | JFR events     | `Options.addEventListener(JfrEventNotifier.create())` (or `create(SstFileManager)` to add SST space fields): `rocksdbffm.Flush`/`Compaction`/`WriteStall` duration events, `MemTableSealed`/`BackgroundError`/`ExternalFileIngested` instant events, category `RocksDB`. One `isEnabled()` check per callback when no recording runs; use one instance per database |
 | Event payloads | `FlushJobInfo`, `CompactionJobInfo`, `ExternalFileIngestionInfo`, `MemTableInfo`, `WriteStallInfo` |
+| Micrometer    | `rocksdbffm-micrometer` (beta): `RocksDBMetrics.builder(db)` with `statistics(Options)`, `columnFamilies(List)`, `tags(Iterable<Tag>)`, `tickers`/`histograms`/`properties(Set)` (defaults in `DEFAULT_*`); `bindTo(MeterRegistry)`, `close()` unbinds |
 | Approximate sizes | `getApproximateSizes(List<Range>[, ColumnFamilyHandle][, SizeApproximationOptions])` — estimates on-disk size in bytes per range without scanning; `Range.of(startKey, endKey)`; `SizeApproximationOptions` controls what counts (memtables/files/blob files) and the allowed error margin |
 
 ## Domain types

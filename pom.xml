@@ -49,6 +49,7 @@
         <module>core</module>
         <module>tools/ldb</module>
         <module>tools/sst-dump</module>
+        <module>micrometer</module>
         <module>bom</module>
         <module>integration-tests</module>
         <module>benchmarks</module>
@@ -128,6 +129,16 @@
                 <groupId>io.github.dfa1</groupId>
                 <artifactId>rocksdbffm-tool-sstdump</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.dfa1</groupId>
+                <artifactId>rocksdbffm-micrometer</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.micrometer</groupId>
+                <artifactId>micrometer-core</artifactId>
+                <version>1.18.0</version>
             </dependency>
             <dependency>
                 <groupId>io.github.dfa1</groupId>
