@@ -1,0 +1,11 @@
+# https://editorconfig.org — read by IntelliJ, VS Code, Eclipse (plugin) and GitHub.
+root = true
+
+[*.{java,xml,md}]
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+
+# Checkstyle fails the build on trailing spaces in Java. Markdown keeps them (a hard line break).
+[*.java]
+trim_trailing_whitespace = true
