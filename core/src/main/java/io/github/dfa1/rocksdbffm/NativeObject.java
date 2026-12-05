@@ -73,7 +73,17 @@ public abstract class NativeObject implements AutoCloseable {
         if (immortal.get() || isClosed()) {
             return;
         }
-        release();
+        release(retirement());
+    }
+
+    /// What [#close()] waits for between the pointer swap and the native release, in place of [#awaitCalls()]: `null`,
+    /// the default, waits for this object's own calls. An argument object that other objects' calls take (a [Snapshot])
+    /// returns the grace period of its owners instead. A sweep by the owner calls [#release()], not this: it has already
+    /// waited for them.
+    ///
+    /// @return what to wait for, or `null` for [#awaitCalls()]
+    Runnable retirement() {
+        return null;
     }
 
     /// @return `true` if [#makeImmortal()] was called, so [#close()] does nothing

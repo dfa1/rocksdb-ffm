@@ -88,6 +88,23 @@ abstract class NativeObjectChild extends NativeObject {
         }
     }
 
+    /// @return the object this one borrows native memory from, or `null` for a root (a database)
+    final NativeObjectParent owner() {
+        return parent;
+    }
+
+    /// @return the database this object belongs to, found by walking up its owners, or `null` if it has none
+    final NativeDB database() {
+        NativeObjectChild current = this;
+        while (current != null) {
+            if (current instanceof NativeDB db) {
+                return db;
+            }
+            current = current.parent;
+        }
+        return null;
+    }
+
     /// @return the [Domain] the calls on this object count in, or `null` if it receives none: a database, and a child
     ///         that receives calls ([Transaction], [RocksIterator], ...), have one. A parent's close releases the
     ///         children that have one first, and retiring an argument object waits on all of them.

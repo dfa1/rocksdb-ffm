@@ -69,6 +69,27 @@ public final class Snapshot extends NativeObjectChild {
         childOf(owningTransaction);
     }
 
+    /// Releases this snapshot, once every call that may use it has returned: a read through [ReadOptions#setSnapshot] hands
+    /// its pointer to RocksDB, and such a call has entered the domain of the database, or of a transaction, that owns this
+    /// snapshot. Waits on that domain and on every child that receives calls, like a column family drop. A later read
+    /// through the options throws [IllegalStateException] instead.
+    ///
+    /// @throws IllegalStateException if called from inside a callback this library is running, or a [Mapper], on this thread:
+    ///                               it would wait for itself
+    @Override
+    public void close() {
+        NativeDB database = database();
+        if (database != null && !isClosed() && !isImmortal()) {
+            database.refuseFromInsideCallback("a snapshot cannot be released");
+        }
+        super.close();
+    }
+
+    @Override
+    Runnable retirement() {
+        return owner()::awaitArgumentCalls;
+    }
+
     /// Returns the sequence number at which this snapshot was taken.
     /// Useful for ordering and debugging.
     ///

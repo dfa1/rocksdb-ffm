@@ -600,6 +600,62 @@ class CloseWaitsForInFlightCallsTest {
         }
     }
 
+    @Test
+    void snapshotRelease_waitsForAReadUsingItInFlight_thenReadsWithItThrow(@TempDir Path dir) throws Exception {
+        // Given -- a read through ReadOptions that carry the snapshot, parked inside its Mapper
+        var inMapper = new CountDownLatch(1);
+        var releaseMapper = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, opts);
+             var arena = Arena.ofShared()) {
+            db.put(KEY, VALUE);
+            var snapshot = db.getSnapshot();
+            var ro = ReadOptions.newReadOptions().setSnapshot(snapshot);
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+            var reader = CompletableFuture.supplyAsync(() -> db.get(ro, key, value -> {
+                inMapper.countDown();
+                await(releaseMapper);
+                return value.byteSize();
+            }));
+            inMapper.await();
+
+            // When
+            var release = CompletableFuture.runAsync(snapshot::close);
+            var releaseFinishedEarly = isDoneWithin(release, 300);
+            var readWhileReleasing = catchThrowable(() -> db.get(ro, KEY));
+            releaseMapper.countDown();
+            var read = reader.get(10, TimeUnit.SECONDS);
+            release.get(10, TimeUnit.SECONDS);
+
+            // Then -- the snapshot was freed only after the read that held it returned
+            assertThat(releaseFinishedEarly).isFalse();
+            assertThat(readWhileReleasing).isInstanceOf(IllegalStateException.class);
+            assertThat(read).isEqualTo((long) VALUE.length);
+            assertThat(catchThrowable(() -> db.get(ro, KEY))).isInstanceOf(IllegalStateException.class);
+            ro.close();
+        }
+    }
+
+    @Test
+    void snapshotRelease_fromInsideAMapper_throwsAndReleasesNothing(@TempDir Path dir) {
+        // Given
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, opts);
+             var arena = Arena.ofConfined()) {
+            db.put(KEY, VALUE);
+            var snapshot = db.getSnapshot();
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+
+            // When
+            var thrown = db.get(key, value -> catchThrowable(snapshot::close));
+
+            // Then -- refused before the swap: the snapshot is still usable, and closes normally after
+            assertThat(thrown).isInstanceOf(IllegalStateException.class);
+            assertThat(snapshot.sequenceNumber()).isNotNull();
+            snapshot.close();
+        }
+    }
+
     private static boolean isDoneWithin(CompletableFuture<?> future, long millis) {
         try {
             future.get(millis, TimeUnit.MILLISECONDS);

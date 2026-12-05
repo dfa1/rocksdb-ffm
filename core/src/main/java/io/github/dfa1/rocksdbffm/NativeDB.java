@@ -55,14 +55,6 @@ abstract class NativeDB extends NativeObjectParent {
         domain.synchronize();
     }
 
-    /// The grace period for retiring an object this database's calls take as an argument (a column family handle, a
-    /// snapshot): waits for the calls in flight on the database, and on every child that receives calls, which pass
-    /// the same handle along. Waiting for the database's in-flight count to reach zero would not do: under steady
-    /// load it may never read zero.
-    final void awaitArgumentCalls() {
-        domain.synchronize();
-        awaitChildCalls();
-    }
 
     /// Marks a native call as in flight; pair with [#exit(int)] in a `finally`. The count is raised before the
     /// closed check, and [#close()] swaps the pointer before waiting for the domain's grace period, so one side

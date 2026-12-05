@@ -128,6 +128,24 @@ abstract class NativeObjectParent extends NativeObjectChild {
         releaseChildren(NativeObjectChild.class);
     }
 
+    /// The grace period for retiring an object that the calls on this one, and on its children, take as an argument (a
+    /// column family handle, a snapshot): waits for the calls in flight here, on every child that receives calls and on
+    /// theirs, then on the owners above (a transaction's snapshot may be read through its database). Waiting for the
+    /// database's in-flight count to reach zero would not do: under steady load it may never read zero.
+    ///
+    /// Must not be called from inside a section of any of those domains on the calling thread.
+    final void awaitArgumentCalls() {
+        Domain domain = callDomain();
+        if (domain != null) {
+            domain.synchronize();
+        }
+        awaitChildCalls();
+        NativeObjectParent up = owner();
+        if (up != null) {
+            up.awaitArgumentCalls();
+        }
+    }
+
     /// Waits for a grace period of the domain of every live child that receives calls, and of their children in turn:
     /// afterwards, no call that began on any of them before this one is still running. A transaction's iterator is a
     /// child of the transaction, not of the database, so the walk is transitive.
