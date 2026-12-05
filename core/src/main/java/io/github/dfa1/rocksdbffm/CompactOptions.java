@@ -55,6 +55,15 @@ public final class CompactOptions extends NativeObject {
         "rocksdb_compactoptions_get_target_level", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)
     );
 
+    /// `void rocksdb_compactoptions_set_skip_missing_blob_files(rocksdb_compactoptions_t* opt, unsigned char v);`
+    private static final MethodHandle MH_SET_SKIP_MISSING_BLOB_FILES = NativeLibrary.downcall(
+        "rocksdb_compactoptions_set_skip_missing_blob_files", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE)
+    );
+    /// `unsigned char rocksdb_compactoptions_get_skip_missing_blob_files(rocksdb_compactoptions_t* opt);`
+    private static final MethodHandle MH_GET_SKIP_MISSING_BLOB_FILES = NativeLibrary.downcall(
+        "rocksdb_compactoptions_get_skip_missing_blob_files", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS)
+    );
+
     private CompactOptions(MemorySegment ptr) {
         super(ptr);
     }
@@ -140,6 +149,24 @@ public final class CompactOptions extends NativeObject {
     /// @return `true` if level change is enabled
     public boolean isChangeLevel() {
         return NativeFields.getBoolean(MH_GET_CHANGE_LEVEL, ptr());
+    }
+
+    /// Enables offline repair during manual compaction by discarding values that
+    /// reference integrated blob files absent from RocksDB's version metadata.
+    /// Defaults to false. This does not detect missing files whose metadata is still present.
+    ///
+    /// @param value whether to discard values referencing missing blob files
+    /// @return this options instance
+    public CompactOptions setSkipMissingBlobFiles(boolean value) {
+        NativeFields.setBoolean(MH_SET_SKIP_MISSING_BLOB_FILES, ptr(), value);
+        return this;
+    }
+
+    /// Returns whether manual compaction can discard values referencing missing blob files.
+    ///
+    /// @return true when offline repair for missing blob files is enabled
+    public boolean isSkipMissingBlobFiles() {
+        return NativeFields.getBoolean(MH_GET_SKIP_MISSING_BLOB_FILES, ptr());
     }
 
     /// Target output level for the compaction when [#setChangeLevel(boolean)] is
