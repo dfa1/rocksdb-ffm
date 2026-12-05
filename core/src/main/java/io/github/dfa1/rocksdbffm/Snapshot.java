@@ -52,7 +52,8 @@ public final class Snapshot extends NativeObjectChild {
     /// @param ptr      the native snapshot pointer
     Snapshot(NativeObjectParent owningDb, MemorySegment dbPtr, MemorySegment ptr) {
         super(ptr);
-        this.dbPtr = dbPtr;
+        // Raw: the release runs during the database's own close, after its arena is closed.
+        this.dbPtr = MemorySegment.ofAddress(dbPtr.address());
         childOf(owningDb);
     }
 

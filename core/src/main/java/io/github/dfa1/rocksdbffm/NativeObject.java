@@ -1,8 +1,10 @@
 package io.github.dfa1.rocksdbffm;
 
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
 /// Base class for all Java wrappers around native RocksDB pointers.
 ///
@@ -12,18 +14,24 @@ import java.util.concurrent.atomic.AtomicReference;
 /// concurrent or repeated close() calls. A `close()` that loses that race returns at once, possibly
 /// before the winning thread's native release has finished.
 ///
-/// That guarantee is narrower than it might read: it covers concurrent or repeated calls to
-/// [#close()] itself, not `close()` racing a concurrent call to any *other* method. Nothing
-/// synchronizes `close()` against a live call to, say, a `get`/`put` method on another thread —
-/// one thread's [#ptr()] succeeding does not stop a second thread's `close()` from freeing that
-/// same memory immediately afterward, before the native call that read `ptr()` actually runs.
-/// Do not call `close()` on one thread while another thread might still be calling any method on
-/// the same object; synchronize externally if your usage can't rule that out.
+/// The pointer [#ptr()] returns belongs to a shared [Arena] owned by this object. A native call keeps the arena of
+/// every segment passed to it alive until it returns, so [#close()] waits for the calls in flight that use this
+/// object, on any thread, before the native release runs; a call made after the close throws
+/// [IllegalStateException]. A pointer copied into native memory (an array of handles) is not covered.
 public abstract class NativeObject implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(NativeObject.class.getName());
 
     private final AtomicReference<MemorySegment> owningPointer;
+
+    /// Owned only by long-lived objects (a database, a column family handle): closing a shared arena pauses every
+    /// thread, too slow for objects made per call. Closed before the native release, which makes the release wait
+    /// for every native call still holding it. `null` for everything else.
+    private final Arena arena;
+
+    /// The arena [#ptr()] is tied to: this object's own, or its owner's (see [#shareArenaOf(NativeObject)]).
+    /// `null` if neither has one.
+    private Arena scope;
 
     /// Set by [#makeImmortal()] and never cleared. Usually set before the object is published (a `DEFAULTS` field),
     /// but a [CompactionFilter] sets it on every attach, hence atomic.
@@ -33,8 +41,47 @@ public abstract class NativeObject implements AutoCloseable {
     ///
     /// @param owningPointer the non-NULL native pointer this object now owns
     protected NativeObject(MemorySegment owningPointer) {
-        this.owningPointer = new AtomicReference<>(owningPointer);
+        // SPIKE: replace the instanceof with a constructor flag
+        this.arena = (this instanceof NativeDB || this instanceof ColumnFamilyHandle) ? Arena.ofShared() : null;
+        this.scope = arena;
+        this.owningPointer = new AtomicReference<>(scoped(owningPointer));
         this.immortal = new AtomicBoolean();
+    }
+
+    /// Ties `raw` to this object's arena, so a native call passing the result keeps this object alive until it
+    /// returns. A subclass holding a second pointer that dies with this object ties it with this too.
+    ///
+    /// @param raw a native address
+    /// @return the same address, owned by this object's arena
+    final MemorySegment scoped(MemorySegment raw) {
+        return MemorySegment.NULL.equals(raw) || scope == null ? raw : raw.reinterpret(scope, null);
+    }
+
+    /// Ties this object's pointer to `owner`'s arena, unless this object has its own: a call on this object then
+    /// holds `owner` open, so `owner`'s close waits for it, and closing this object closes no arena.
+    ///
+    /// @param owner the object this one borrows from
+    final void shareArenaOf(NativeObject owner) {
+        if (arena != null || owner.scope == null || scope != null) {
+            return;
+        }
+        scope = owner.scope;
+        owningPointer.updateAndGet(this::scoped);
+    }
+
+    /// Closes the arena, waiting for every native call still holding it.
+    private void closeArena() {
+        while (arena != null) {
+            try {
+                arena.close();
+                return;
+            } catch (IllegalStateException inUse) {
+                if (!arena.scope().isAlive()) {
+                    return;
+                }
+                LockSupport.parkNanos(100_000);
+            }
+        }
     }
 
     /// Returns the current native pointer.
@@ -89,7 +136,8 @@ public abstract class NativeObject implements AutoCloseable {
         MemorySegment ptr = owningPointer.getAndSet(MemorySegment.NULL);
         if (!MemorySegment.NULL.equals(ptr)) {
             try {
-                tryClose(ptr);
+                closeArena();
+                tryClose(MemorySegment.ofAddress(ptr.address()));
             } catch (Throwable throwable) {
                 // close() must never throw — a failure here must not stop the rest of a
                 // try-with-resources chain from closing — but a failure to release a native
@@ -137,6 +185,9 @@ public abstract class NativeObject implements AutoCloseable {
     @SuppressWarnings("unchecked")
     <T extends NativeObject> T makeImmortal() {
         immortal.set(true);
+        // Never closed, so nothing to wait for: an untied pointer spares every thread passing a shared default
+        // from contending on its arena.
+        owningPointer.updateAndGet(p -> MemorySegment.NULL.equals(p) ? p : MemorySegment.ofAddress(p.address()));
         return (T) this;
     }
 

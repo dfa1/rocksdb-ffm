@@ -4,15 +4,23 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static io.github.dfa1.rocksdbffm.TestBytes.directBuffer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ColumnFamilyTest {
 
@@ -86,6 +94,68 @@ class ColumnFamilyTest {
                 List<ColumnFamilyName> families = RocksDB.listColumnFamilies(dir, opts);
                 assertThat(families).containsExactly(ColumnFamilyName.DEFAULT);
             }
+        }
+    }
+
+    @Test
+    void dropColumnFamily_waitsForAReadStillUsingTheHandle(@TempDir Path dir) throws Exception {
+        // Given — a pinned read on another thread is inside its mapper, holding the handle
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, dbOpts);
+             Arena arena = Arena.ofShared()) {
+            var cf = db.createColumnFamily(ColumnFamilyDescriptor.of(ColumnFamilyName.of("to-drop")));
+            db.put(cf, "key".getBytes(), "value".getBytes());
+            MemorySegment key = arena.allocateFrom(ValueLayout.JAVA_BYTE, "key".getBytes());
+            var inMapper = new CountDownLatch(1);
+            var releaseMapper = new CountDownLatch(1);
+            var read = CompletableFuture.supplyAsync(() -> db.get(cf, key, value -> {
+                inMapper.countDown();
+                awaitUninterruptibly(releaseMapper);
+                return value.byteSize();
+            }));
+            assertThat(inMapper.await(10, TimeUnit.SECONDS)).isTrue();
+
+            // When
+            var drop = CompletableFuture.runAsync(() -> db.dropColumnFamily(cf));
+            Thread.sleep(200);
+            boolean droppedWhileReading = drop.isDone();
+            releaseMapper.countDown();
+            drop.get(10, TimeUnit.SECONDS);
+
+            // Then
+            assertThat(droppedWhileReading).isFalse();
+            assertThat(read.get(10, TimeUnit.SECONDS)).isEqualTo(5L);
+            assertThatThrownBy(cf::getId).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void dropColumnFamily_insideACallback_throws(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, dbOpts);
+             Arena arena = Arena.ofConfined()) {
+            var cf = db.createColumnFamily(ColumnFamilyDescriptor.of(ColumnFamilyName.of("kept")));
+            db.put(cf, "key".getBytes(), "value".getBytes());
+            MemorySegment key = arena.allocateFrom(ValueLayout.JAVA_BYTE, "key".getBytes());
+
+            // When
+            Throwable thrown = db.get(cf, key, value -> catchThrowable(() -> db.dropColumnFamily(cf)));
+
+            // Then
+            assertThat(thrown).isInstanceOf(IllegalStateException.class);
+            assertThat(db.getColumnFamilies()).containsKey(ColumnFamilyName.of("kept"));
+        }
+    }
+
+    private static void awaitUninterruptibly(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("latch not released");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
         }
     }
 

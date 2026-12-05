@@ -20,11 +20,13 @@ import java.lang.foreign.MemorySegment;
 /// same way every other native call on this object already does.
 abstract class NativeDBWithBaseDB extends NativeDB {
 
+    /// Tied to this object's arena, so a call through [#dbPtr()] holds this database open as one through
+    /// [#ptr()] does.
     private final MemorySegment baseDb;
 
     protected NativeDBWithBaseDB(MemorySegment ptr, MemorySegment baseDb) {
         super(ptr);
-        this.baseDb = baseDb;
+        this.baseDb = scoped(baseDb);
     }
 
     /// Returns the base `rocksdb_t*` pointer, after checking (via [#ptr()]) that this object
@@ -41,7 +43,7 @@ abstract class NativeDBWithBaseDB extends NativeDB {
     @Override
     protected final void tryClose(MemorySegment ptr) throws Throwable {
         awaitInFlightCalls();
-        tryClose(ptr, baseDb);
+        tryClose(ptr, MemorySegment.ofAddress(baseDb.address()));
     }
 
     /// [NativeObject#tryClose(MemorySegment)] with the base DB pointer handed in: starts with `releaseChildren()`,

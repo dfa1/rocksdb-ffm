@@ -133,7 +133,7 @@ abstract class NativeDB extends NativeObjectParent {
     /// A stack walk rather than a flag set around each callback: `close()` is cold, while the callbacks sit on
     /// the hottest paths there are (a pinned get, a merge or compaction filter per key), which a per-call
     /// `ScopedValue` binding would tax.
-    private static boolean inCallback() {
+    static boolean inCallback() {
         return STACK.walk(frames -> frames.anyMatch(frame -> CALLBACK_HOSTS.contains(frame.getDeclaringClass())));
     }
 

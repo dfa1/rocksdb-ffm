@@ -379,6 +379,12 @@ final class RocksDBWriteOperationsBindings {
     }
 
     static void dropCf(NativeDB db, ColumnFamilyHandle handle) {
+        // Releasing the handle waits for every native call still using it; from inside a callback one of them may be
+        // this thread's own, so the wait would never end.
+        if (NativeDB.inCallback()) {
+            throw new IllegalStateException("a column family cannot be dropped from inside a callback: "
+                    + "drop it once the callback has returned, or from another thread");
+        }
         // Before the native drop: it acts on whichever database the handle belongs to, not on `db`.
         db.requireOwns(handle);
         try (Arena arena = Arena.ofConfined()) {

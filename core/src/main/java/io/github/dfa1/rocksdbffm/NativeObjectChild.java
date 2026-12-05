@@ -35,6 +35,7 @@ abstract class NativeObjectChild extends NativeObject {
     /// @param parent the object whose native memory this one borrows
     final void childOf(NativeObjectParent parent) {
         this.parent = parent;
+        shareArenaOf(parent);
         parent.registerChild(this);
     }
 
@@ -52,6 +53,8 @@ abstract class NativeObjectChild extends NativeObject {
     final void childOf(NativeObjectParent first, NativeObjectParent second) {
         this.parent = first;
         this.secondParent = second;
+        shareArenaOf(first);
+        shareArenaOf(second);
         first.registerChild(this);
         if (!isClosed()) {
             // A parent that was already closing abandoned this object (see NativeObjectParent#registerChild), so

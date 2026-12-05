@@ -37,8 +37,12 @@ public final class ColumnFamilyHandle extends NativeObjectChild {
         "rocksdb_column_family_handle_get_name", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
     );
 
-    private ColumnFamilyHandle(NativeObjectParent owningDb, MemorySegment ptr) {
+    /// Waited on before the handle is destroyed, so no call it let through can still be using the handle.
+    private final NativeDB owningDb;
+
+    private ColumnFamilyHandle(NativeDB owningDb, MemorySegment ptr) {
         super(ptr);
+        this.owningDb = owningDb;
         childOf(owningDb);
     }
 
@@ -47,7 +51,7 @@ public final class ColumnFamilyHandle extends NativeObjectChild {
     /// @param owningDb the database the column family belongs to
     /// @param ptr      the native `rocksdb_column_family_handle_t*`
     /// @return the wrapped handle
-    static ColumnFamilyHandle wrap(NativeObjectParent owningDb, MemorySegment ptr) {
+    static ColumnFamilyHandle wrap(NativeDB owningDb, MemorySegment ptr) {
         return new ColumnFamilyHandle(owningDb, ptr);
     }
 
@@ -95,8 +99,12 @@ public final class ColumnFamilyHandle extends NativeObjectChild {
         }
     }
 
+    /// Runs after the pointer swap, so a call that has not read [#ptr()] yet throws; a call already past it holds the
+    /// database's in-flight guard, and the destroy waits for it. When the database itself closes, its own
+    /// `awaitInFlightCalls()` has already run and this returns at once.
     @Override
     protected void tryClose(MemorySegment ptr) throws Throwable {
+        owningDb.awaitInFlightCalls();
         MH_DESTROY.invokeExact(ptr);
     }
 }
