@@ -115,7 +115,8 @@ public final class RocksIterator extends NativeObjectChild {
 
     /// Package-private factory called by RocksDB.
     static RocksIterator create(RocksDBReadOperations db, ReadOptions readOptions) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try {
             MemorySegment iterPtr = (MemorySegment) MH_CREATE.invokeExact(db.dbPtr(), readOptions.readPtr());
             // Every implementor extends NativeObjectParent (see RocksDBReadOperations#getSnapshot()).
@@ -123,7 +124,7 @@ public final class RocksIterator extends NativeObjectChild {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("iterator create failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
