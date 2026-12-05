@@ -66,7 +66,7 @@ public class NativeLibrary {
     ///
     /// ```
     /// /// `void rocksdb_verify_checksum_with_options(rocksdb_t* db, const rocksdb_readoptions_t* options, char** errptr);`
-    /// private static final MethodHandle MH_VERIFY = NativeLibrary.guardedDowncall(
+    /// MH_VERIFY = NativeLibrary.guardedDowncall(
     ///     "rocksdb_verify_checksum_with_options", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), NativeDB.class, ReadOptions.class
     /// );
     /// // call site: MH_VERIFY.invokeExact(db, options, err)  with  db: NativeDB, options: ReadOptions, err: MemorySegment

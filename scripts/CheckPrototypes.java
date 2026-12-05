@@ -24,6 +24,9 @@ import java.util.regex.Pattern;
 /// slots are not, and stay a review concern.
 ///
 /// Every `MH_` field is also required to use the shape `= NativeLibrary.downcall(` / name and descriptor / `);`.
+/// `NativeLibrary.guardedDowncall(` has the same shape, with the wrapper classes after the descriptor
+/// (`..., NativeDB.class, ColumnFamilyHandle.class`): there must be at least one, no more than the function has
+/// parameters, and each must stand for an `ADDRESS` parameter, the leading ones in order.
 ///
 /// Run from the repository root: `java scripts/CheckPrototypes.java`.
 
@@ -73,7 +76,7 @@ static List<String> topLevelArgs(String text) {
 /// The argument list of the literal `FunctionDescriptor` passed to `downcall("symbol", ...)` in `source` (comments
 /// already stripped), return layout first for `of(...)` and `null` for `ofVoid(...)`, or `null` if there is none.
 static List<String> descriptorArgs(String source, String symbol) {
-    Matcher start = Pattern.compile("downcall\\(\\s*\"" + symbol + "\"\\s*,\\s*FunctionDescriptor\\.(of|ofVoid)\\(").matcher(source);
+    Matcher start = Pattern.compile("(?:downcall|guardedDowncall)\\(\\s*\"" + symbol + "\"\\s*,\\s*FunctionDescriptor\\.(of|ofVoid)\\(").matcher(source);
     if (!start.find()) {
         return null;
     }
@@ -124,6 +127,49 @@ static List<String> sizeTProblems(String source, String symbol, String declared)
     return problems;
 }
 
+/// Problems with the wrapper classes of a `guardedDowncall` of `symbol`, given its declaration in `c.h`: none if it is a
+/// plain `downcall`. The wrappers are the arguments after the descriptor.
+static List<String> wrapperProblems(String source, String symbol, String declared) {
+    Matcher start = Pattern.compile("guardedDowncall\\(\\s*\"" + symbol + "\"\\s*,\\s*FunctionDescriptor\\.(?:of|ofVoid)\\(").matcher(source);
+    List<String> problems = new ArrayList<>();
+    if (!start.find()) {
+        return problems;
+    }
+    int depth = 1;
+    int descriptorEnd = -1;
+    int callEnd = -1;
+    int callDepth = 2; // the guardedDowncall( and FunctionDescriptor.of( parentheses
+    for (int p = start.end(); p < source.length(); p++) {
+        char c = source.charAt(p);
+        depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+        callDepth += c == '(' ? 1 : c == ')' ? -1 : 0;
+        if (depth == 0 && descriptorEnd < 0) {
+            descriptorEnd = p;
+        }
+        if (callDepth == 0) {
+            callEnd = p;
+            break;
+        }
+    }
+    String tail = source.substring(descriptorEnd + 1, callEnd).strip();
+    List<String> wrappers = tail.isEmpty() ? List.of() : topLevelArgs(tail.replaceFirst("^,", "")).stream().filter(a -> !a.isEmpty()).toList();
+    List<String> args = descriptorArgs(source, symbol);
+    int params = args.size() - 1;
+    if (wrappers.isEmpty() || wrappers.size() > params) {
+        problems.add("guardedDowncall needs 1.." + params + " wrapper classes after the descriptor, found " + wrappers.size());
+        return problems;
+    }
+    for (int w = 0; w < wrappers.size(); w++) {
+        if (!wrappers.get(w).matches("\\w+\\.class")) {
+            problems.add("wrapper " + (w + 1) + " is `" + wrappers.get(w) + "`, expected `SomeClass.class`");
+        }
+        if (!args.get(w + 1).endsWith("ADDRESS")) {
+            problems.add("wrapper " + (w + 1) + " stands for parameter " + (w + 1) + ", which the descriptor declares as " + args.get(w + 1) + ", not ADDRESS");
+        }
+    }
+    return problems;
+}
+
 /// Function name → declaration (whitespace collapsed), for every function `c.h` declares.
 static Map<String, String> headerPrototypes() throws Exception {
     String text = Files.readString(C_H)
@@ -162,8 +208,8 @@ void main() throws Exception {
                 continue;
             }
             String where = source + ":" + (i + 1);
-            if (!lines.get(i).matches(" +private static final MethodHandle MH_\\w+ = NativeLibrary\\.downcall\\(")) {
-                errors.add(where + ": MH_ field must be initialized inline: `= NativeLibrary.downcall(`, then the symbol name and descriptor, then `);` on its own line");
+            if (!lines.get(i).matches(" +private static final MethodHandle MH_\\w+ = NativeLibrary\\.(?:downcall|guardedDowncall)\\(")) {
+                errors.add(where + ": MH_ field must be initialized inline: `= NativeLibrary.downcall(` or `guardedDowncall(`, then the symbol name and descriptor, then `);` on its own line");
             } else if (lines.subList(i + 1, lines.size()).stream().dropWhile(l -> !l.matches(" +\\);") && !l.contains("MethodHandle MH_")).findFirst().filter(l -> l.matches(" +\\);")).isEmpty()) {
                 errors.add(where + ": the closing `);` of the MH_ initializer must be on its own line");
             }
@@ -189,6 +235,7 @@ void main() throws Exception {
                 errors.add(where + ": prototype changed\n    java: " + prototype + "\n    c.h:  " + declared);
             } else {
                 sizeTProblems(text, name.group(1), declared).forEach(p -> errors.add(where + ": " + name.group(1) + ": " + p));
+                wrapperProblems(text, name.group(1), declared).forEach(p -> errors.add(where + ": " + name.group(1) + ": " + p));
             }
         }
     }
