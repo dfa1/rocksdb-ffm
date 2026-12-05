@@ -68,7 +68,10 @@ Cloned without `--recurse-submodules`? Run `git submodule update --init --recurs
 - Open factories take the path first, then `Options`, then other options, descriptors, flags or a TTL (`openReadWrite(path, options, descriptors)`).
 - `MethodHandle`s are `private static final`, each with a `/// \`<c prototype>\`` comment copied from
   `c.h`, initialized inline as `= NativeLibrary.downcall(` / symbol and descriptor / `);` (checked by
-  `java scripts/CheckPrototypes.java`). Errors go through `NativeCalls.errHolder`/`checkError`/`wrapInvokeFailure`.
+  `java scripts/CheckPrototypes.java`). A call that passes a pointer another thread's `close()` could free uses
+  `NativeLibrary.guardedDowncall(` instead, with `Receiver.BASE_DB` or `Receiver.OWN` and the wrapper classes after the
+  descriptor, so the guard is part of the handle ([ADR 0010](docs/adr/0010-reclamation-domains.md); `AGENTS.md` has the
+  shape and the few cases that keep an explicit section). Errors go through `NativeCalls.errHolder`/`checkError`/`wrapInvokeFailure`.
 - No C `malloc`: `core` never binds libc (benchmarks may, as an FFM-overhead stand-in). Native memory comes from an `Arena`, the heap (via a `critical(true)` accessor
   downcall), or RocksDB itself (freed with `rocksdb_free`) — see `AGENTS.md` for the callback-buffer pattern.
 

@@ -12,13 +12,14 @@ import java.util.concurrent.atomic.AtomicReference;
 /// concurrent or repeated close() calls. A `close()` that loses that race returns at once, possibly
 /// before the winning thread's native release has finished.
 ///
-/// That guarantee is narrower than it might read: it covers concurrent or repeated calls to
-/// [#close()] itself, not `close()` racing a concurrent call to any *other* method. Nothing
-/// synchronizes `close()` against a live call to, say, a `get`/`put` method on another thread —
-/// one thread's [#ptr()] succeeding does not stop a second thread's `close()` from freeing that
-/// same memory immediately afterward, before the native call that read `ptr()` actually runs.
-/// Do not call `close()` on one thread while another thread might still be calling any method on
-/// the same object; synchronize externally if your usage can't rule that out.
+/// That guarantee covers concurrent or repeated calls to [#close()] itself. Against a concurrent call to any *other*
+/// method it depends on the object. A database, a transaction, an iterator, a checkpoint and the other objects that
+/// receive calls have a reclamation domain: every call enters it before reading the pointer, and `close()` swaps the
+/// pointer, then waits for the calls that had already entered before it destroys anything, so a close on another thread
+/// waits for the call instead of freeing memory under it (see ADR 0010). Everything else (options, a [WriteBatch], an
+/// [SstFileWriter], ...) has none: one thread's [#ptr()] succeeding does not stop a second thread's `close()` from
+/// freeing that same memory immediately afterward, so do not close such an object while another thread might still be
+/// calling any method on it, or passing it to a call; synchronize externally if your usage can't rule that out.
 public abstract class NativeObject implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(NativeObject.class.getName());
