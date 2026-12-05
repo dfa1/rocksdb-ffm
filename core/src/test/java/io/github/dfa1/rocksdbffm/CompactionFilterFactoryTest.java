@@ -3,11 +3,11 @@ package io.github.dfa1.rocksdbffm;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static io.github.dfa1.rocksdbffm.TestBytes.bytes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,10 +17,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /// manual compaction (`compactRange()` flushes the memtable and rewrites every SST file) since a
 /// factory never runs against data sitting only in the memtable.
 class CompactionFilterFactoryTest {
-
-    private static byte[] bytes(String s) {
-        return s.getBytes(StandardCharsets.UTF_8);
-    }
 
     @Test
     void create_producesAFilterThatActuallyRunsDuringCompaction(@TempDir Path dir) {

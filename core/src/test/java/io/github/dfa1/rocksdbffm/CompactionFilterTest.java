@@ -8,16 +8,13 @@ import java.lang.foreign.ValueLayout;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
+import static io.github.dfa1.rocksdbffm.TestBytes.bytes;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /// Covers [CompactionFilter], attached via [Options#setCompactionFilter(CompactionFilter)]. Every
 /// test forces a full-range manual compaction (`compactRange()` flushes the memtable and rewrites
 /// every SST file) since a filter never runs against data sitting only in the memtable.
 class CompactionFilterTest {
-
-    private static byte[] bytes(String s) {
-        return s.getBytes(StandardCharsets.UTF_8);
-    }
 
     @Test
     void keep_preservesEveryKeyThroughCompaction(@TempDir Path dir) {

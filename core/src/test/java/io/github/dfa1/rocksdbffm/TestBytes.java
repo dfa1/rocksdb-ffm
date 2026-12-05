@@ -10,6 +10,10 @@ final class TestBytes {
     private TestBytes() {
     }
 
+    static byte[] bytes(String s) {
+        return s.getBytes(StandardCharsets.UTF_8);
+    }
+
     static ByteBuffer directBuffer(byte[] bytes) {
         return (ByteBuffer) ByteBuffer.allocateDirect(bytes.length).put(bytes).flip();
     }
