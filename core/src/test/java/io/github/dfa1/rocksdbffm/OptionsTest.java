@@ -2,6 +2,8 @@ package io.github.dfa1.rocksdbffm;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -600,6 +602,114 @@ class OptionsTest {
 
             // Then
             assertThat(result).isTrue();
+        }
+    }
+
+    @Test
+    void compactionAgeOptions_defaultToRocksDbSelectionSentinel() {
+        // Given
+        try (var opts = Options.newOptions()) {
+
+            // When
+            var ttl = opts.getTtl();
+            var periodicCompactionSeconds = opts.getPeriodicCompactionSeconds();
+
+            // Then
+            assertThat(ttl).isNull();
+            assertThat(periodicCompactionSeconds).isNull();
+        }
+    }
+
+    @Test
+    void setTtl_roundTrips() {
+        // Given
+        var expected = Duration.ofDays(7);
+        try (var opts = Options.newOptions().setTtl(expected)) {
+
+            // When
+            var result = opts.getTtl();
+
+            // Then
+            assertThat(result).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    void setPeriodicCompactionSeconds_roundTrips() {
+        // Given
+        var expected = Duration.ofDays(14);
+        try (var opts = Options.newOptions().setPeriodicCompactionSeconds(expected)) {
+
+            // When
+            var result = opts.getPeriodicCompactionSeconds();
+
+            // Then
+            assertThat(result).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    void zeroCompactionAges_disableBothFeatures() {
+        // Given
+        try (var opts = Options.newOptions()
+                .setTtl(Duration.ZERO)
+                .setPeriodicCompactionSeconds(Duration.ZERO)) {
+
+            // When
+            var ttl = opts.getTtl();
+            var periodicCompactionSeconds = opts.getPeriodicCompactionSeconds();
+
+            // Then
+            assertThat(ttl).isEqualTo(Duration.ZERO);
+            assertThat(periodicCompactionSeconds).isEqualTo(Duration.ZERO);
+        }
+    }
+
+    @Test
+    void nullCompactionAges_restoreRocksDbDefaults() {
+        // Given
+        try (var opts = Options.newOptions()
+                .setTtl(Duration.ofDays(7))
+                .setPeriodicCompactionSeconds(Duration.ofDays(14))) {
+
+            // When
+            opts.setTtl(null).setPeriodicCompactionSeconds(null);
+            var ttl = opts.getTtl();
+            var periodicCompactionSeconds = opts.getPeriodicCompactionSeconds();
+
+            // Then
+            assertThat(ttl).isNull();
+            assertThat(periodicCompactionSeconds).isNull();
+        }
+    }
+
+    @Test
+    void setTtl_rejectsNegativeAndFractionalSeconds() {
+        // Given
+        try (var opts = Options.newOptions()) {
+
+            // When
+            var negative = catchThrowable(() -> opts.setTtl(Duration.ofSeconds(-1)));
+            var fractional = catchThrowable(() -> opts.setTtl(Duration.ofMillis(500)));
+
+            // Then
+            assertThat(negative).isInstanceOf(IllegalArgumentException.class);
+            assertThat(fractional).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void setPeriodicCompactionSeconds_rejectsNegativeAndFractionalSeconds() {
+        // Given
+        try (var opts = Options.newOptions()) {
+
+            // When
+            var negative = catchThrowable(() -> opts.setPeriodicCompactionSeconds(Duration.ofSeconds(-1)));
+            var fractional = catchThrowable(() -> opts.setPeriodicCompactionSeconds(Duration.ofMillis(1500)));
+
+            // Then
+            assertThat(negative).isInstanceOf(IllegalArgumentException.class);
+            assertThat(fractional).isInstanceOf(IllegalArgumentException.class);
         }
     }
 }
