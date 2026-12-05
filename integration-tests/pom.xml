@@ -32,6 +32,11 @@
         </dependency>
         <dependency>
             <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-micrometer</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
             <artifactId>rocksdbffm-native-osx-aarch64</artifactId>
             <scope>test</scope>
         </dependency>
