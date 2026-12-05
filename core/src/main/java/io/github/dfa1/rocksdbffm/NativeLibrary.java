@@ -197,9 +197,17 @@ public class NativeLibrary {
         return MethodHandles.foldArguments(result, 2, exit);
     }
 
+    private static final System.Logger LOG = System.getLogger(NativeLibrary.class.getName());
+
     /// Creates a global-lifetime upcall stub for the private static method `name` of the calling class, whose Java
     /// signature is derived from `fd`. Meant for a field initializer of a callback host: a method that does not match
     /// `fd` fails class initialization.
+    ///
+    /// The target is wrapped in a last-resort `catch (Throwable)`: an exception that escapes an upcall terminates the
+    /// JVM, so it is logged at ERROR instead and the stub returns zero (`NULL` for a pointer, nothing for `void`). A
+    /// target that can fail in a way RocksDB should see differently, such as a merge that must report failure or a
+    /// compaction filter that must keep the entry, still catches its own exceptions and returns its own fallback: this
+    /// is only the net under them.
     ///
     /// @param name name of the static method to expose to native code
     /// @param fd   the native signature the stub presents
@@ -208,9 +216,49 @@ public class NativeLibrary {
         Class<?> host = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).getCallerClass();
         try {
             MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(host, MethodHandles.lookup());
-            return LINKER.upcallStub(lookup.findStatic(host, name, fd.toMethodType()), fd, Arena.global());
+            MethodHandle target = lookup.findStatic(host, name, fd.toMethodType());
+            return LINKER.upcallStub(withSafetyNet(target, host.getName() + "." + name), fd, Arena.global());
         } catch (ReflectiveOperationException e) {
             throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    /// Wraps `target` so that any [Throwable] it throws is logged at ERROR and answered with zero.
+    ///
+    /// @param target the upcall target
+    /// @param what   the target's name, for the log message
+    /// @return a handle of the same type that never throws
+    static MethodHandle withSafetyNet(MethodHandle target, String what) {
+        try {
+            MethodType type = target.type();
+            MethodHandle log = MethodHandles.insertArguments(
+                    LOOKUP.findStatic(NativeLibrary.class, "logUpcallFailure", MethodType.methodType(void.class, String.class, Throwable.class)),
+                    0, what);
+            // (Throwable) -> R: log, then return zero
+            Class<?> returnType = type.returnType();
+            MethodHandle zero;
+            if (returnType == void.class) {
+                zero = MethodHandles.empty(MethodType.methodType(void.class, Throwable.class));
+            } else if (returnType == MemorySegment.class) {
+                zero = MethodHandles.dropArguments(MethodHandles.constant(MemorySegment.class, MemorySegment.NULL), 0, Throwable.class);
+            } else {
+                zero = MethodHandles.dropArguments(MethodHandles.zero(returnType), 0, Throwable.class);
+            }
+            MethodHandle handler = MethodHandles.foldArguments(zero, log);
+            // (Throwable, A...) -> R
+            handler = MethodHandles.dropArguments(handler, 1, type.parameterList());
+            return MethodHandles.catchException(target, Throwable.class, handler);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    @SuppressWarnings("unused") // only reached through withSafetyNet's handle
+    private static void logUpcallFailure(String what, Throwable thrown) {
+        try {
+            LOG.log(System.Logger.Level.ERROR, "an exception escaped the native callback " + what + "; returning zero to RocksDB", thrown);
+        } catch (Throwable ignored) {
+            // the net must not throw either: a failing logger would end the JVM the net exists to keep alive
         }
     }
 
