@@ -29,20 +29,20 @@ import java.lang.invoke.MethodHandle;
 public final class WalIterator extends NativeObjectChild {
 
     /// `void rocksdb_wal_iter_next(rocksdb_wal_iterator_t* iter);`
-    private static final MethodHandle MH_NEXT = NativeLibrary.downcall(
-        "rocksdb_wal_iter_next", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
+    private static final MethodHandle MH_NEXT = NativeLibrary.guardedDowncall(
+        "rocksdb_wal_iter_next", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS), Receiver.OWN, WalIterator.class
     );
     /// `unsigned char rocksdb_wal_iter_valid(const rocksdb_wal_iterator_t*);`
-    private static final MethodHandle MH_VALID = NativeLibrary.downcall(
-        "rocksdb_wal_iter_valid", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_VALID = NativeLibrary.guardedDowncall(
+        "rocksdb_wal_iter_valid", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS), Receiver.OWN, WalIterator.class
     );
     /// `void rocksdb_wal_iter_status(const rocksdb_wal_iterator_t* iter, char** errptr);`
-    private static final MethodHandle MH_STATUS = NativeLibrary.downcall(
-        "rocksdb_wal_iter_status", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_STATUS = NativeLibrary.guardedDowncall(
+        "rocksdb_wal_iter_status", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.OWN, WalIterator.class
     );
     /// `rocksdb_writebatch_t* rocksdb_wal_iter_get_batch(const rocksdb_wal_iterator_t* iter, uint64_t* seq);`
-    private static final MethodHandle MH_GET_BATCH = NativeLibrary.downcall(
-        "rocksdb_wal_iter_get_batch", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_GET_BATCH = NativeLibrary.guardedDowncall(
+        "rocksdb_wal_iter_get_batch", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.OWN, WalIterator.class
     );
     /// `void rocksdb_wal_iter_destroy(const rocksdb_wal_iterator_t* iter);`
     private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
@@ -54,8 +54,13 @@ public final class WalIterator extends NativeObjectChild {
     // instead of raising a Java exception (see getBatch()'s guard below).
     private boolean batchFetchedAtCurrentPosition;
 
+    /// The calls in flight on this iterator, so a close from another thread (its own, or its database's sweep) waits for
+    /// them instead of destroying it under them.
+    private final ChildDomain domain;
+
     private WalIterator(NativeObjectParent owningDb, MemorySegment ptr) {
         super(ptr);
+        this.domain = new ChildDomain();
         // The database this iterator reads through; it holds raw pointers into the database's state.
         childOf(owningDb);
     }
@@ -64,12 +69,27 @@ public final class WalIterator extends NativeObjectChild {
         return new WalIterator(owningDb, ptr);
     }
 
+    /// @return the domain the calls on this iterator count in
+    ChildDomain domain() {
+        return domain;
+    }
+
+    @Override
+    Domain callDomain() {
+        return domain;
+    }
+
+    @Override
+    void awaitCalls() {
+        domain.synchronize();
+    }
+
     /// Returns `true` if the iterator is positioned at a valid batch.
     ///
     /// @return `true` if the iterator is valid
     public boolean isValid() {
         try {
-            return NativeCalls.fromByte((byte) MH_VALID.invokeExact(ptr()));
+            return NativeCalls.fromByte((byte) MH_VALID.invokeExact(this));
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("wal_iter_valid failed", t);
         }
@@ -78,7 +98,7 @@ public final class WalIterator extends NativeObjectChild {
     /// Moves to the next [WriteBatch]. Only call when [#isValid()] is `true`.
     public void next() {
         try {
-            MH_NEXT.invokeExact(ptr());
+            MH_NEXT.invokeExact(this);
             batchFetchedAtCurrentPosition = false;
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("wal_iter_next failed", t);
@@ -92,7 +112,7 @@ public final class WalIterator extends NativeObjectChild {
     public void checkStatus() {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_STATUS.invokeExact(ptr(), err);
+            MH_STATUS.invokeExact(this, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("wal_iter_status failed", t);
@@ -120,7 +140,7 @@ public final class WalIterator extends NativeObjectChild {
         }
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment seqHolder = arena.allocate(ValueLayout.JAVA_LONG);
-            MemorySegment batchPtr = (MemorySegment) MH_GET_BATCH.invokeExact(ptr(), seqHolder);
+            MemorySegment batchPtr = (MemorySegment) MH_GET_BATCH.invokeExact(this, seqHolder);
             long seq = seqHolder.get(ValueLayout.JAVA_LONG, 0);
             batchFetchedAtCurrentPosition = true;
             return new WalBatchResult(SequenceNumber.of(seq), WriteBatch.wrap(batchPtr));

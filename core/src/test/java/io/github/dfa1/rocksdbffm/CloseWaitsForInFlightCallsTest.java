@@ -4,9 +4,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -476,6 +478,125 @@ class CloseWaitsForInFlightCallsTest {
             assertThat(dropFinishedEarly).isFalse();
             assertThat(read).isEqualTo((long) VALUE.length);
             assertThat(catchThrowable(() -> txn.get(cf, ro, KEY))).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void readBatch_racingADatabaseClose_waitsForTheValuesMappedOutOfPinnedSlices(@TempDir Path dir) throws Exception {
+        // Given -- a batched read, on the thread that owns the batch, parked inside its Mapper holding pinned values
+        var inMapper = new CountDownLatch(1);
+        var releaseMapper = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var arena = Arena.ofShared()) {
+            var db = RocksDB.openReadWrite(dir, opts);
+            db.put(KEY, VALUE);
+            var keys = List.of(arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY));
+            var reader = CompletableFuture.supplyAsync(() -> {
+                try (var batch = ReadBatch.create(db, 4)) {
+                    var read = batch.get(keys, value -> {
+                        inMapper.countDown();
+                        await(releaseMapper);
+                        return value.byteSize();
+                    });
+                    var afterClose = catchThrowable(() -> batch.get(keys, MemorySegment::byteSize));
+                    return Map.entry(read, afterClose);
+                }
+            });
+            inMapper.await();
+
+            // When
+            var close = CompletableFuture.runAsync(db::close);
+            var closeFinishedEarly = isDoneWithin(close, 300);
+            releaseMapper.countDown();
+            var result = reader.get(10, TimeUnit.SECONDS);
+            close.get(10, TimeUnit.SECONDS);
+
+            // Then -- the read finished against a live database; the next call on the closed one threw
+            assertThat(closeFinishedEarly).isFalse();
+            assertThat(result.getKey()).containsExactly((long) VALUE.length);
+            assertThat(result.getValue()).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void checkpointExport_racingADatabaseClose_endsWithIllegalStateExceptionAndCloseCompletes(@TempDir Path dir) throws Exception {
+        // Given -- exports in a loop on another thread
+        var started = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true)) {
+            var db = RocksDB.openReadWrite(dir.resolve("db"), opts);
+            var value = new byte[4096];
+            for (int i = 0; i < 2_000; i++) {
+                db.put(String.format("key-%08d", i).getBytes(), value);
+            }
+            var checkpoint = Checkpoint.newCheckpoint(db);
+            var exporter = CompletableFuture.supplyAsync(() -> {
+                started.countDown();
+                int exports = 0;
+                while (true) {
+                    try {
+                        checkpoint.exportTo(dir.resolve("export-" + exports));
+                        exports++;
+                    } catch (IllegalStateException _) {
+                        return exports;
+                    }
+                }
+            });
+            started.await();
+
+            // When
+            var close = CompletableFuture.runAsync(db::close);
+            close.get(60, TimeUnit.SECONDS);
+            var exports = exporter.get(60, TimeUnit.SECONDS);
+
+            // Then -- no export ran against a freed database: the JVM is alive and the loop saw the close as an exception
+            assertThat(exports).isNotNegative();
+            assertThat(catchThrowable(() -> checkpoint.exportTo(dir.resolve("after")))).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void checkpointClose_waitsForAnOpenSectionOfItsOwn_andDatabaseCallsAreNotBlocked(@TempDir Path dir) throws Exception {
+        // Given -- a call in flight on the checkpoint object, held open by hand: an export cannot be parked natively
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir.resolve("db"), opts)) {
+            db.put(KEY, VALUE);
+            var checkpoint = Checkpoint.newCheckpoint(db);
+            int token = checkpoint.domain().enter();
+
+            // When
+            var close = CompletableFuture.runAsync(checkpoint::close);
+            var closeFinishedEarly = isDoneWithin(close, 300);
+            var databaseRead = db.get(KEY);
+            var exportAfterClose = catchThrowable(() -> checkpoint.exportTo(dir.resolve("export")));
+            checkpoint.domain().exit(token);
+            close.get(10, TimeUnit.SECONDS);
+
+            // Then
+            assertThat(closeFinishedEarly).isFalse();
+            assertThat(databaseRead).isEqualTo(VALUE);
+            assertThat(exportAfterClose).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void walIteratorClose_waitsForAnOpenSectionOfItsOwn(@TempDir Path dir) throws Exception {
+        // Given
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, opts)) {
+            db.put(KEY, VALUE);
+            var wal = db.getUpdatesSince(SequenceNumber.of(0));
+            int token = wal.domain().enter();
+
+            // When
+            var close = CompletableFuture.runAsync(wal::close);
+            var closeFinishedEarly = isDoneWithin(close, 300);
+            var isValidAfterClose = catchThrowable(wal::isValid);
+            wal.domain().exit(token);
+            close.get(10, TimeUnit.SECONDS);
+
+            // Then
+            assertThat(closeFinishedEarly).isFalse();
+            assertThat(isValidAfterClose).isInstanceOf(IllegalStateException.class);
         }
     }
 
