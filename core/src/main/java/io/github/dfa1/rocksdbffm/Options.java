@@ -707,13 +707,13 @@ public final class Options extends NativeObject {
     /// granularity, so sub-second and fractional-second durations are rejected rather than
     /// silently rounded.
     ///
-    /// @param periodicCompactionSeconds the file-age threshold, `Duration.ZERO` to disable it,
+    /// @param periodicCompaction the file-age threshold, `Duration.ZERO` to disable it,
     ///        or `null` for RocksDB's default
     /// @return `this` for chaining
     /// @throws IllegalArgumentException if the duration is negative or is not a whole number of seconds
-    public Options setPeriodicCompactionSeconds(Duration periodicCompactionSeconds) {
+    public Options setPeriodicCompaction(Duration periodicCompaction) {
         NativeFields.setLong(
-            MH_SET_PERIODIC_COMPACTION_SECONDS, ptr(), toCompactionAgeSeconds(periodicCompactionSeconds));
+            MH_SET_PERIODIC_COMPACTION_SECONDS, ptr(), toCompactionAgeSeconds(periodicCompaction));
         return this;
     }
 
@@ -723,7 +723,7 @@ public final class Options extends NativeObject {
     ///         `UINT64_MAX - 1` default-selection sentinel is set
     /// @throws IllegalStateException if the native value is `UINT64_MAX`, which has no exact
     ///         [Duration] representation
-    public Duration getPeriodicCompactionSeconds() {
+    public Duration getPeriodicCompaction() {
         return fromCompactionAgeSeconds(NativeFields.getLong(MH_GET_PERIODIC_COMPACTION_SECONDS, ptr()));
     }
 
