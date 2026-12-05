@@ -6,6 +6,11 @@
 
     <module name="NewlineAtEndOfFile"/>
 
+    <!-- Indent with 4 spaces: no tab characters anywhere in a source file. -->
+    <module name="FileTabCharacter">
+        <property name="eachLine" value="true"/>
+    </module>
+
     <module name="RegexpSingleline">
         <property name="format" value="\s+$"/>
         <property name="minimum" value="0"/>

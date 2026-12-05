@@ -248,7 +248,7 @@ type (`ReadWriteDB`, `TtlDB`, …) or its capability interface, not on `RocksDB`
 ## Code
 
 - American English everywhere (javadoc, comments, identifiers): recognize/optimize/finalize/serialize/normalize/behavior/color — never -ise/-isation/-our. Matches the JDK (Object.finalize, Serializable).
-- code is indented with tabs (enforced by checkstyle)
+- code is indented with 4 spaces, never tabs (checkstyle `FileTabCharacter` fails the build on any tab)
 - every non-static field is initialized in the constructor (`this.x = ...`), never at its declaration or in an instance initializer block: an object's whole state, and the order it is built in, reads in one place, and a constructor that must call something last (`childOf(...)`) can see that every field is already assigned. `static final` constants are unaffected. A field with no meaningful value yet is left unassigned, not given a placeholder
 - always keep the MethodHandles private static final
     - never pass a `MethodHandle` as a method parameter, even internally: `invokeExact` on a `static final` field lets the JIT treat the target as a compile-time constant; routed through a parameter, that constant-folding is lost. Each call site must invoke its own `MH_` field directly, even if that means near-duplicate call sites instead of one shared helper

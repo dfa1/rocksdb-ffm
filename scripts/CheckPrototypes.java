@@ -162,9 +162,9 @@ void main() throws Exception {
                 continue;
             }
             String where = source + ":" + (i + 1);
-            if (!lines.get(i).matches("\\t+private static final MethodHandle MH_\\w+ = NativeLibrary\\.downcall\\(")) {
+            if (!lines.get(i).matches(" +private static final MethodHandle MH_\\w+ = NativeLibrary\\.downcall\\(")) {
                 errors.add(where + ": MH_ field must be initialized inline: `= NativeLibrary.downcall(`, then the symbol name and descriptor, then `);` on its own line");
-            } else if (lines.subList(i + 1, lines.size()).stream().dropWhile(l -> !l.matches("\\t+\\);") && !l.contains("MethodHandle MH_")).findFirst().filter(l -> l.matches("\\t+\\);")).isEmpty()) {
+            } else if (lines.subList(i + 1, lines.size()).stream().dropWhile(l -> !l.matches(" +\\);") && !l.contains("MethodHandle MH_")).findFirst().filter(l -> l.matches(" +\\);")).isEmpty()) {
                 errors.add(where + ": the closing `);` of the MH_ initializer must be on its own line");
             }
             int docStart = i;

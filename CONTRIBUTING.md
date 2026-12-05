@@ -58,7 +58,7 @@ Cloned without `--recurse-submodules`? Run `git submodule update --init --recurs
 
 ## Making a change
 
-- Code is indented with **tabs** (enforced by checkstyle); American English everywhere.
+- Code is indented with **4 spaces**, never tabs (checkstyle fails the build on any tab); American English everywhere.
 - Every non-static field is initialized in the constructor, not at its declaration (`static final` constants excepted).
 - Every class wrapping a native pointer extends `NativeObject`; no public constructors, use static
   factories. See [docs/explanation.md#lifecycle-and-ownership](docs/explanation.md#lifecycle-and-ownership).
