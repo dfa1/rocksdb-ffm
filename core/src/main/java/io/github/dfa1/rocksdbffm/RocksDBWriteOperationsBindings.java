@@ -80,7 +80,7 @@ final class RocksDBWriteOperationsBindings {
     );
     /// `void rocksdb_drop_column_family(rocksdb_t* db, rocksdb_column_family_handle_t* handle, char** errptr);`
     private static final MethodHandle MH_DROP_CF = NativeLibrary.guardedDowncall(
-        "rocksdb_drop_column_family", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), NativeDB.class, ColumnFamilyHandle.class
+        "rocksdb_drop_column_family", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.BASE_DB, NativeDB.class, ColumnFamilyHandle.class
     );
 
     private RocksDBWriteOperationsBindings() {

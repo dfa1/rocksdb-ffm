@@ -46,7 +46,7 @@ class GuardedHandleTest {
     void guard_passesResolvedPointersAndTheRestThrough(@TempDir Path dir) throws Throwable {
         // Given
         var sum = NativeLibrary.guard(handle("sum", long.class, MemorySegment.class, MemorySegment.class, long.class),
-                NativeDB.class, ReadOptions.class);
+                Receiver.BASE_DB, NativeDB.class, ReadOptions.class);
         try (var opts = Options.newOptions().setCreateIfMissing(true);
              var db = RocksDB.openReadWrite(dir, opts);
              var ro = ReadOptions.newReadOptions()) {
@@ -65,7 +65,7 @@ class GuardedHandleTest {
     void guard_onAClosedWrapper_throwsAndLeavesTheDomainBalanced(@TempDir Path dir) throws Throwable {
         // Given
         var sum = NativeLibrary.guard(handle("sum", long.class, MemorySegment.class, MemorySegment.class, long.class),
-                NativeDB.class, ReadOptions.class);
+                Receiver.BASE_DB, NativeDB.class, ReadOptions.class);
         try (var opts = Options.newOptions().setCreateIfMissing(true);
              var db = RocksDB.openReadWrite(dir, opts)) {
             var ro = ReadOptions.newReadOptions();
@@ -86,7 +86,7 @@ class GuardedHandleTest {
     @Test
     void guard_whenTheCallThrows_exitsTheSectionAndRethrows(@TempDir Path dir) throws Throwable {
         // Given
-        var explode = NativeLibrary.guard(handle("explode", int.class, MemorySegment.class), NativeDB.class);
+        var explode = NativeLibrary.guard(handle("explode", int.class, MemorySegment.class), Receiver.BASE_DB, NativeDB.class);
         try (var opts = Options.newOptions().setCreateIfMissing(true);
              var db = RocksDB.openReadWrite(dir, opts)) {
             NativeDB receiver = db;
@@ -106,7 +106,7 @@ class GuardedHandleTest {
     void guard_holdsTheDomainOpenForTheWholeCall(@TempDir Path dir) throws Throwable {
         // Given -- a void call parked on another thread, holding the section
         var blocked = NativeLibrary.guard(handle("blockUntilReleased", void.class, MemorySegment.class, MemorySegment.class),
-                NativeDB.class, ColumnFamilyHandle.class);
+                Receiver.BASE_DB, NativeDB.class, ColumnFamilyHandle.class);
         try (var opts = Options.newOptions().setCreateIfMissing(true)) {
             var db = RocksDB.openReadWrite(dir, opts);
             NativeDB receiver = db;
@@ -140,7 +140,7 @@ class GuardedHandleTest {
         var downcall = handle("sum", long.class, MemorySegment.class, MemorySegment.class, long.class);
 
         // When
-        var thrown = catchThrowable(() -> NativeLibrary.guard(downcall, ReadOptions.class, ReadOptions.class));
+        var thrown = catchThrowable(() -> NativeLibrary.guard(downcall, Receiver.BASE_DB, ReadOptions.class, ReadOptions.class));
 
         // Then
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
@@ -152,7 +152,7 @@ class GuardedHandleTest {
         var downcall = handle("sum", long.class, MemorySegment.class, MemorySegment.class, long.class);
 
         // When
-        var thrown = catchThrowable(() -> NativeLibrary.guard(downcall, NativeDB.class, ReadOptions.class, ReadOptions.class));
+        var thrown = catchThrowable(() -> NativeLibrary.guard(downcall, Receiver.BASE_DB, NativeDB.class, ReadOptions.class, ReadOptions.class));
 
         // Then
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class);

@@ -24,9 +24,10 @@ import java.util.regex.Pattern;
 /// slots are not, and stay a review concern.
 ///
 /// Every `MH_` field is also required to use the shape `= NativeLibrary.downcall(` / name and descriptor / `);`.
-/// `NativeLibrary.guardedDowncall(` has the same shape, with the wrapper classes after the descriptor
-/// (`..., NativeDB.class, ColumnFamilyHandle.class`): there must be at least one, no more than the function has
-/// parameters, and each must stand for an `ADDRESS` parameter, the leading ones in order.
+/// `NativeLibrary.guardedDowncall(` has the same shape, with the receiver pointer and the wrapper classes after the
+/// descriptor (`..., Receiver.BASE_DB, NativeDB.class, ColumnFamilyHandle.class`): `Receiver.BASE_DB` or `Receiver.OWN`
+/// first, then at least one wrapper class and no more than the function has parameters, each standing for an
+/// `ADDRESS` parameter, the leading ones in order.
 ///
 /// Run from the repository root: `java scripts/CheckPrototypes.java`.
 
@@ -152,7 +153,12 @@ static List<String> wrapperProblems(String source, String symbol, String declare
         }
     }
     String tail = source.substring(descriptorEnd + 1, callEnd).strip();
-    List<String> wrappers = tail.isEmpty() ? List.of() : topLevelArgs(tail.replaceFirst("^,", "")).stream().filter(a -> !a.isEmpty()).toList();
+    List<String> trailing = tail.isEmpty() ? List.of() : topLevelArgs(tail.replaceFirst("^,", "")).stream().filter(a -> !a.isEmpty()).toList();
+    if (trailing.isEmpty() || !trailing.getFirst().matches("Receiver\\.(BASE_DB|OWN)")) {
+        problems.add("guardedDowncall must name the receiver pointer after the descriptor: `Receiver.BASE_DB` or `Receiver.OWN`");
+        return problems;
+    }
+    List<String> wrappers = trailing.subList(1, trailing.size());
     List<String> args = descriptorArgs(source, symbol);
     int params = args.size() - 1;
     if (wrappers.isEmpty() || wrappers.size() > params) {

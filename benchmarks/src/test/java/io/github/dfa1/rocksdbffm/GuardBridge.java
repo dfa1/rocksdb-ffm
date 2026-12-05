@@ -42,6 +42,6 @@ public final class GuardBridge {
     }
 
     public static MethodHandle guard(MethodHandle downcall, Class<?>... wrappers) {
-        return NativeLibrary.guard(downcall, wrappers);
+        return NativeLibrary.guard(downcall, Receiver.BASE_DB, wrappers);
     }
 }
