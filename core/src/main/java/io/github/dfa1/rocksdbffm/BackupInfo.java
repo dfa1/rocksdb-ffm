@@ -21,9 +21,9 @@ import java.time.Instant;
 /// @param size total size of all files belonging to this backup
 /// @param numberOfFiles number of SST/WAL/MANIFEST files in this backup
 public record BackupInfo(
-		BackupId backupId,
-		Instant timestamp,
-		MemorySize size,
-		long numberOfFiles
+        BackupId backupId,
+        Instant timestamp,
+        MemorySize size,
+        long numberOfFiles
 ) {
 }

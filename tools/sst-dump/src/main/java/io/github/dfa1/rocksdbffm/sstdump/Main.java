@@ -15,25 +15,25 @@ import java.util.Arrays;
 /// for a full runnable `java -cp` example.
 public final class Main {
 
-	private Main() {
-		// no instances
-	}
+    private Main() {
+        // no instances
+    }
 
-	/// Runs `sst_dump` with the given command-line arguments and exits the JVM
-	/// with its exit code.
-	///
-	/// @param args arguments to forward verbatim to `sst_dump`
-	public static void main(String[] args) {
-		System.exit(run(args));
-	}
+    /// Runs `sst_dump` with the given command-line arguments and exits the JVM
+    /// with its exit code.
+    ///
+    /// @param args arguments to forward verbatim to `sst_dump`
+    public static void main(String[] args) {
+        System.exit(run(args));
+    }
 
-	/// Package-private test seam: does the actual work of [#main(String[])] but returns the
-	/// exit code instead of calling `System.exit`, so a test can call it in-process.
-	///
-	/// @param args arguments to forward verbatim to `sst_dump`
-	/// @return the subprocess exit code
-	static int run(String[] args) {
-		Path toolDirectory = NativeTool.extractToolDirectory();
-		return NativeTool.runInherited(toolDirectory, "sst_dump", Arrays.asList(args));
-	}
+    /// Package-private test seam: does the actual work of [#main(String[])] but returns the
+    /// exit code instead of calling `System.exit`, so a test can call it in-process.
+    ///
+    /// @param args arguments to forward verbatim to `sst_dump`
+    /// @return the subprocess exit code
+    static int run(String[] args) {
+        Path toolDirectory = NativeTool.extractToolDirectory();
+        return NativeTool.runInherited(toolDirectory, "sst_dump", Arrays.asList(args));
+    }
 }

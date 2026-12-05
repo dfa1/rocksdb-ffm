@@ -26,49 +26,49 @@ import java.util.List;
 /// [java.io.UncheckedIOException].
 public final class LdbTool {
 
-	private LdbTool() {
-		// no instances
-	}
+    private LdbTool() {
+        // no instances
+    }
 
-	/// Runs `ldb checkconsistency` against the given database.
-	///
-	/// @param dbPath path to the RocksDB database directory
-	/// @return the captured result; a non-zero exit code means the database is inconsistent
-	public static NativeTool.Result checkConsistency(Path dbPath) {
-		return run(dbPath, "checkconsistency");
-	}
+    /// Runs `ldb checkconsistency` against the given database.
+    ///
+    /// @param dbPath path to the RocksDB database directory
+    /// @return the captured result; a non-zero exit code means the database is inconsistent
+    public static NativeTool.Result checkConsistency(Path dbPath) {
+        return run(dbPath, "checkconsistency");
+    }
 
-	/// Runs `ldb manifest_dump` against the given database, printing the
-	/// contents of its current MANIFEST file.
-	///
-	/// @param dbPath path to the RocksDB database directory
-	/// @param verbose whether to pass `--verbose` for more detailed output
-	/// @return the captured result, with the MANIFEST dump in [NativeTool.Result#stdout()]
-	public static NativeTool.Result manifestDump(Path dbPath, boolean verbose) {
-		return verbose ? run(dbPath, "manifest_dump", "--verbose") : run(dbPath, "manifest_dump");
-	}
+    /// Runs `ldb manifest_dump` against the given database, printing the
+    /// contents of its current MANIFEST file.
+    ///
+    /// @param dbPath path to the RocksDB database directory
+    /// @param verbose whether to pass `--verbose` for more detailed output
+    /// @return the captured result, with the MANIFEST dump in [NativeTool.Result#stdout()]
+    public static NativeTool.Result manifestDump(Path dbPath, boolean verbose) {
+        return verbose ? run(dbPath, "manifest_dump", "--verbose") : run(dbPath, "manifest_dump");
+    }
 
-	/// Runs `ldb repair` against the given database. Must not be run against a
-	/// database that is currently open elsewhere.
-	///
-	/// @param dbPath path to the RocksDB database directory
-	/// @param verbose whether to pass `--verbose` for more detailed output
-	/// @return the captured result
-	public static NativeTool.Result repair(Path dbPath, boolean verbose) {
-		return verbose ? run(dbPath, "repair", "--verbose") : run(dbPath, "repair");
-	}
+    /// Runs `ldb repair` against the given database. Must not be run against a
+    /// database that is currently open elsewhere.
+    ///
+    /// @param dbPath path to the RocksDB database directory
+    /// @param verbose whether to pass `--verbose` for more detailed output
+    /// @return the captured result
+    public static NativeTool.Result repair(Path dbPath, boolean verbose) {
+        return verbose ? run(dbPath, "repair", "--verbose") : run(dbPath, "repair");
+    }
 
-	/// Runs `ldb` with an arbitrary subcommand and flags — the escape hatch
-	/// for the many `ldb` subcommands not given a dedicated method above.
-	///
-	/// @param dbPath path to the RocksDB database directory, passed as `ldb`'s `--db` flag
-	/// @param args    the subcommand and any flags, e.g. `"list_column_families"`
-	/// @return the captured exit code, standard output, and standard error
-	/// @throws java.io.UncheckedIOException if the `ldb` subprocess could not be started or waited for
-	public static NativeTool.Result run(Path dbPath, String... args) {
-		List<String> fullArgs = new ArrayList<>(args.length + 1);
-		fullArgs.add("--db=" + dbPath);
-		fullArgs.addAll(Arrays.asList(args));
-		return NativeTool.run(NativeTool.extractToolDirectory(), "ldb", fullArgs);
-	}
+    /// Runs `ldb` with an arbitrary subcommand and flags — the escape hatch
+    /// for the many `ldb` subcommands not given a dedicated method above.
+    ///
+    /// @param dbPath path to the RocksDB database directory, passed as `ldb`'s `--db` flag
+    /// @param args    the subcommand and any flags, e.g. `"list_column_families"`
+    /// @return the captured exit code, standard output, and standard error
+    /// @throws java.io.UncheckedIOException if the `ldb` subprocess could not be started or waited for
+    public static NativeTool.Result run(Path dbPath, String... args) {
+        List<String> fullArgs = new ArrayList<>(args.length + 1);
+        fullArgs.add("--db=" + dbPath);
+        fullArgs.addAll(Arrays.asList(args));
+        return NativeTool.run(NativeTool.extractToolDirectory(), "ldb", fullArgs);
+    }
 }

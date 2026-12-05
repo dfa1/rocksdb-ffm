@@ -1,147 +1,147 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
-	<modelVersion>4.0.0</modelVersion>
+    <modelVersion>4.0.0</modelVersion>
 
-	<parent>
-		<groupId>io.github.dfa1</groupId>
-		<artifactId>rocksdbffm</artifactId>
-		<version>0.21-SNAPSHOT</version>
-		<relativePath>../pom.xml</relativePath>
-	</parent>
+    <parent>
+        <groupId>io.github.dfa1</groupId>
+        <artifactId>rocksdbffm</artifactId>
+        <version>0.21-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
 
-	<artifactId>rocksdbffm-integration-tests</artifactId>
-	<name>RocksDB FFM Integration Tests</name>
-	<packaging>jar</packaging>
+    <artifactId>rocksdbffm-integration-tests</artifactId>
+    <name>RocksDB FFM Integration Tests</name>
+    <packaging>jar</packaging>
 
-	<properties>
-		<maven.deploy.skip>true</maven.deploy.skip>
-		<skipPublishing>true</skipPublishing>
-	</properties>
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <skipPublishing>true</skipPublishing>
+    </properties>
 
-	<dependencies>
-		<!-- compile (not test) scope: this module has no main sources of its own — its
-		     "compile" classpath is otherwise unused — but jacoco:report-aggregate only pulls
-		     a reactor dependency's classes/sources into the coverage report for
-		     compile/runtime/provided scope, using test-scoped deps for their exec data alone.
-		     Without this, core's classes exercised only by these integration tests would
-		     never show up as covered. -->
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-core</artifactId>
-			<scope>compile</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-native-osx-aarch64</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-native-linux-x86_64</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-native-linux-aarch64</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-native-windows-x86_64</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-native-windows-aarch64</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.junit.jupiter</groupId>
-			<artifactId>junit-jupiter</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.assertj</groupId>
-			<artifactId>assertj-core</artifactId>
-			<scope>test</scope>
-		</dependency>
-	</dependencies>
+    <dependencies>
+        <!-- compile (not test) scope: this module has no main sources of its own — its
+             "compile" classpath is otherwise unused — but jacoco:report-aggregate only pulls
+             a reactor dependency's classes/sources into the coverage report for
+             compile/runtime/provided scope, using test-scoped deps for their exec data alone.
+             Without this, core's classes exercised only by these integration tests would
+             never show up as covered. -->
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-core</artifactId>
+            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-native-osx-aarch64</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-native-linux-x86_64</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-native-linux-aarch64</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-native-windows-x86_64</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-native-windows-aarch64</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
 
-	<build>
-		<plugins>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-compiler-plugin</artifactId>
-			</plugin>
-			<!-- No unit tests in this module. -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-surefire-plugin</artifactId>
-				<configuration>
-					<skipTests>true</skipTests>
-				</configuration>
-			</plugin>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-failsafe-plugin</artifactId>
-				<version>3.6.1</version>
-				<configuration>
-					<includes>
-						<include>**/*IntegrationTest.java</include>
-					</includes>
-					<!-- @{argLine} expands to the JaCoCo agent arguments set by
-					     jacoco:prepare-agent-integration (default propertyName is "argLine", same
-					     as prepare-agent's — not a separate "failsafeArgLine") when the coverage
-					     profile is active; empty otherwise (default from the root pom). -->
-					<argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
-				</configuration>
-				<executions>
-					<execution>
-						<goals>
-							<goal>integration-test</goal>
-							<goal>verify</goal>
-						</goals>
-					</execution>
-				</executions>
-			</plugin>
-		</plugins>
-	</build>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <!-- No unit tests in this module. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <skipTests>true</skipTests>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <version>3.6.1</version>
+                <configuration>
+                    <includes>
+                        <include>**/*IntegrationTest.java</include>
+                    </includes>
+                    <!-- @{argLine} expands to the JaCoCo agent arguments set by
+                         jacoco:prepare-agent-integration (default propertyName is "argLine", same
+                         as prepare-agent's — not a separate "failsafeArgLine") when the coverage
+                         profile is active; empty otherwise (default from the root pom). -->
+                    <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 
-	<profiles>
-		<profile>
-			<!-- Adds to (a same-id child profile merges executions with the root profile of
-			     the same id, it does not replace them — the root's own prepare-agent/report
-			     executions still run here too, harmlessly, alongside these) the root coverage
-			     profile: this module has no unit tests, only failsafe-driven integration
-			     tests, so it additionally needs prepare-agent-integration + report-aggregate.
-			     report-aggregate pulls in core's classes/sources (declared as a reactor
-			     dependency above) plus both core's own jacoco.exec and this module's
-			     jacoco-it.exec, crediting core's classes with what integration tests exercise
-			     that unit tests don't. -->
-			<id>coverage</id>
-			<build>
-				<plugins>
-					<plugin>
-						<groupId>org.jacoco</groupId>
-						<artifactId>jacoco-maven-plugin</artifactId>
-						<executions>
-							<execution>
-								<id>prepare-agent-integration</id>
-								<goals>
-									<goal>prepare-agent-integration</goal>
-								</goals>
-							</execution>
-							<execution>
-								<id>report-aggregate</id>
-								<phase>verify</phase>
-								<goals>
-									<goal>report-aggregate</goal>
-								</goals>
-							</execution>
-						</executions>
-					</plugin>
-				</plugins>
-			</build>
-		</profile>
-	</profiles>
+    <profiles>
+        <profile>
+            <!-- Adds to (a same-id child profile merges executions with the root profile of
+                 the same id, it does not replace them — the root's own prepare-agent/report
+                 executions still run here too, harmlessly, alongside these) the root coverage
+                 profile: this module has no unit tests, only failsafe-driven integration
+                 tests, so it additionally needs prepare-agent-integration + report-aggregate.
+                 report-aggregate pulls in core's classes/sources (declared as a reactor
+                 dependency above) plus both core's own jacoco.exec and this module's
+                 jacoco-it.exec, crediting core's classes with what integration tests exercise
+                 that unit tests don't. -->
+            <id>coverage</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>prepare-agent-integration</id>
+                                <goals>
+                                    <goal>prepare-agent-integration</goal>
+                                </goals>
+                            </execution>
+                            <execution>
+                                <id>report-aggregate</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>report-aggregate</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

@@ -17,57 +17,57 @@ import java.lang.invoke.MethodHandle;
 /// ```
 public final class FlushOptions extends NativeObject {
 
-	/// `rocksdb_flushoptions_t* rocksdb_flushoptions_create(void);`
-	private static final MethodHandle MH_CREATE = NativeLibrary.downcall(
-		"rocksdb_flushoptions_create", FunctionDescriptor.of(ValueLayout.ADDRESS)
-	);
-	/// `void rocksdb_flushoptions_destroy(rocksdb_flushoptions_t*);`
-	private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
-		"rocksdb_flushoptions_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
-	);
-	/// `void rocksdb_flushoptions_set_wait(rocksdb_flushoptions_t*, unsigned char);`
-	private static final MethodHandle MH_SET_WAIT = NativeLibrary.downcall(
-		"rocksdb_flushoptions_set_wait", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE)
-	);
-	/// `unsigned char rocksdb_flushoptions_get_wait(rocksdb_flushoptions_t*);`
-	private static final MethodHandle MH_GET_WAIT = NativeLibrary.downcall(
-		"rocksdb_flushoptions_get_wait", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS)
-	);
+    /// `rocksdb_flushoptions_t* rocksdb_flushoptions_create(void);`
+    private static final MethodHandle MH_CREATE = NativeLibrary.downcall(
+        "rocksdb_flushoptions_create", FunctionDescriptor.of(ValueLayout.ADDRESS)
+    );
+    /// `void rocksdb_flushoptions_destroy(rocksdb_flushoptions_t*);`
+    private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
+        "rocksdb_flushoptions_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
+    );
+    /// `void rocksdb_flushoptions_set_wait(rocksdb_flushoptions_t*, unsigned char);`
+    private static final MethodHandle MH_SET_WAIT = NativeLibrary.downcall(
+        "rocksdb_flushoptions_set_wait", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE)
+    );
+    /// `unsigned char rocksdb_flushoptions_get_wait(rocksdb_flushoptions_t*);`
+    private static final MethodHandle MH_GET_WAIT = NativeLibrary.downcall(
+        "rocksdb_flushoptions_get_wait", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS)
+    );
 
-	private FlushOptions(MemorySegment ptr) {
-		super(ptr);
-	}
+    private FlushOptions(MemorySegment ptr) {
+        super(ptr);
+    }
 
-	/// Creates FlushOptions with `wait = true` (the default).
-	///
-	/// @return a new [FlushOptions] instance; caller must close it
-	public static FlushOptions newFlushOptions() {
-		try {
-			return new FlushOptions((MemorySegment) MH_CREATE.invokeExact());
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("flushoptions create failed", t);
-		}
-	}
+    /// Creates FlushOptions with `wait = true` (the default).
+    ///
+    /// @return a new [FlushOptions] instance; caller must close it
+    public static FlushOptions newFlushOptions() {
+        try {
+            return new FlushOptions((MemorySegment) MH_CREATE.invokeExact());
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("flushoptions create failed", t);
+        }
+    }
 
-	/// If `true` (default), `flush()` blocks until the memtable flush
-	/// completes. If `false`, the flush is submitted asynchronously.
-	///
-	/// @param wait `true` to wait for flush completion, `false` for async
-	/// @return `this` for chaining
-	public FlushOptions setWait(boolean wait) {
-		NativeFields.setBoolean(MH_SET_WAIT, ptr(), wait);
-		return this;
-	}
+    /// If `true` (default), `flush()` blocks until the memtable flush
+    /// completes. If `false`, the flush is submitted asynchronously.
+    ///
+    /// @param wait `true` to wait for flush completion, `false` for async
+    /// @return `this` for chaining
+    public FlushOptions setWait(boolean wait) {
+        NativeFields.setBoolean(MH_SET_WAIT, ptr(), wait);
+        return this;
+    }
 
-	/// Returns whether flush waits for completion.
-	///
-	/// @return `true` if flush blocks until the memtable is written to disk
-	public boolean isWait() {
-		return NativeFields.getBoolean(MH_GET_WAIT, ptr());
-	}
+    /// Returns whether flush waits for completion.
+    ///
+    /// @return `true` if flush blocks until the memtable is written to disk
+    public boolean isWait() {
+        return NativeFields.getBoolean(MH_GET_WAIT, ptr());
+    }
 
-	@Override
-	protected void tryClose(MemorySegment ptr) throws Throwable {
-		MH_DESTROY.invokeExact(ptr);
-	}
+    @Override
+    protected void tryClose(MemorySegment ptr) throws Throwable {
+        MH_DESTROY.invokeExact(ptr);
+    }
 }

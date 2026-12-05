@@ -20,83 +20,83 @@ import java.lang.invoke.MethodHandle;
 /// ```
 public final class ColumnFamilyHandle extends NativeObjectChild {
 
-	/// `void rocksdb_column_family_handle_destroy(rocksdb_column_family_handle_t*);`
-	private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
-		"rocksdb_column_family_handle_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
-	);
-	/// `rocksdb_column_family_handle_t* rocksdb_get_default_column_family_handle(rocksdb_t* db);`
-	private static final MethodHandle MH_GET_DEFAULT = NativeLibrary.downcall(
-		"rocksdb_get_default_column_family_handle", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
-	/// `uint32_t rocksdb_column_family_handle_get_id(rocksdb_column_family_handle_t* handle);`
-	private static final MethodHandle MH_GET_ID = NativeLibrary.downcall(
-		"rocksdb_column_family_handle_get_id", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)
-	);
-	/// `char* rocksdb_column_family_handle_get_name(rocksdb_column_family_handle_t* handle, size_t* name_len);`
-	private static final MethodHandle MH_GET_NAME = NativeLibrary.downcall(
-		"rocksdb_column_family_handle_get_name", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
+    /// `void rocksdb_column_family_handle_destroy(rocksdb_column_family_handle_t*);`
+    private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
+        "rocksdb_column_family_handle_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
+    );
+    /// `rocksdb_column_family_handle_t* rocksdb_get_default_column_family_handle(rocksdb_t* db);`
+    private static final MethodHandle MH_GET_DEFAULT = NativeLibrary.downcall(
+        "rocksdb_get_default_column_family_handle", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
+    /// `uint32_t rocksdb_column_family_handle_get_id(rocksdb_column_family_handle_t* handle);`
+    private static final MethodHandle MH_GET_ID = NativeLibrary.downcall(
+        "rocksdb_column_family_handle_get_id", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)
+    );
+    /// `char* rocksdb_column_family_handle_get_name(rocksdb_column_family_handle_t* handle, size_t* name_len);`
+    private static final MethodHandle MH_GET_NAME = NativeLibrary.downcall(
+        "rocksdb_column_family_handle_get_name", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
 
-	private ColumnFamilyHandle(NativeObjectParent owningDb, MemorySegment ptr) {
-		super(ptr);
-		childOf(owningDb);
-	}
+    private ColumnFamilyHandle(NativeObjectParent owningDb, MemorySegment ptr) {
+        super(ptr);
+        childOf(owningDb);
+    }
 
-	/// Wraps a handle the database owns: it is registered as a child of `owningDb`, which releases it.
-	///
-	/// @param owningDb the database the column family belongs to
-	/// @param ptr      the native `rocksdb_column_family_handle_t*`
-	/// @return the wrapped handle
-	static ColumnFamilyHandle wrap(NativeObjectParent owningDb, MemorySegment ptr) {
-		return new ColumnFamilyHandle(owningDb, ptr);
-	}
+    /// Wraps a handle the database owns: it is registered as a child of `owningDb`, which releases it.
+    ///
+    /// @param owningDb the database the column family belongs to
+    /// @param ptr      the native `rocksdb_column_family_handle_t*`
+    /// @return the wrapped handle
+    static ColumnFamilyHandle wrap(NativeObjectParent owningDb, MemorySegment ptr) {
+        return new ColumnFamilyHandle(owningDb, ptr);
+    }
 
-	/// Does nothing: the database that owns this handle releases it, because closing it early would destroy it for
-	/// every other user of that database.
-	@Override
-	public void close() {
-	}
+    /// Does nothing: the database that owns this handle releases it, because closing it early would destroy it for
+    /// every other user of that database.
+    @Override
+    public void close() {
+    }
 
-	/// Returns a new native handle to the default column family of `dbPtr`, for a database opened
-	/// without column family descriptors. The only mapping of `rocksdb_get_default_column_family_handle`.
-	///
-	/// @param dbPtr the `rocksdb_t*` of the database
-	/// @return a new handle; the caller (the database) owns it
-	static MemorySegment defaultHandle(MemorySegment dbPtr) {
-		try {
-			return (MemorySegment) MH_GET_DEFAULT.invokeExact(dbPtr);
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("defaultHandle failed", t);
-		}
-	}
+    /// Returns a new native handle to the default column family of `dbPtr`, for a database opened
+    /// without column family descriptors. The only mapping of `rocksdb_get_default_column_family_handle`.
+    ///
+    /// @param dbPtr the `rocksdb_t*` of the database
+    /// @return a new handle; the caller (the database) owns it
+    static MemorySegment defaultHandle(MemorySegment dbPtr) {
+        try {
+            return (MemorySegment) MH_GET_DEFAULT.invokeExact(dbPtr);
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("defaultHandle failed", t);
+        }
+    }
 
-	/// Returns the numeric ID of this column family.
-	///
-	/// @return column family ID
-	public int getId() {
-		return NativeFields.getInt(MH_GET_ID, ptr());
-	}
+    /// Returns the numeric ID of this column family.
+    ///
+    /// @return column family ID
+    public int getId() {
+        return NativeFields.getInt(MH_GET_ID, ptr());
+    }
 
-	/// Returns the name of this column family.
-	///
-	/// @return column family name
-	public ColumnFamilyName getName() {
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment lenSeg = arena.allocate(NativeCalls.SIZE_T);
-			MemorySegment namePtr = (MemorySegment) MH_GET_NAME.invokeExact(ptr(), lenSeg);
-			long nameLen = lenSeg.get(NativeCalls.SIZE_T, 0);
-			// namePtr is malloc'd by CopyString() on the C side (db/c.cc) -- unlike the other
-			// toByteArray() call sites in this codebase, this one owns the pointer and must free it.
-			byte[] bytes = NativeCalls.toByteArray(namePtr, nameLen);
-			NativeCalls.free(namePtr);
-			return ColumnFamilyName.ofBytes(bytes);
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("getName failed", t);
-		}
-	}
+    /// Returns the name of this column family.
+    ///
+    /// @return column family name
+    public ColumnFamilyName getName() {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment lenSeg = arena.allocate(NativeCalls.SIZE_T);
+            MemorySegment namePtr = (MemorySegment) MH_GET_NAME.invokeExact(ptr(), lenSeg);
+            long nameLen = lenSeg.get(NativeCalls.SIZE_T, 0);
+            // namePtr is malloc'd by CopyString() on the C side (db/c.cc) -- unlike the other
+            // toByteArray() call sites in this codebase, this one owns the pointer and must free it.
+            byte[] bytes = NativeCalls.toByteArray(namePtr, nameLen);
+            NativeCalls.free(namePtr);
+            return ColumnFamilyName.ofBytes(bytes);
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("getName failed", t);
+        }
+    }
 
-	@Override
-	protected void tryClose(MemorySegment ptr) throws Throwable {
-		MH_DESTROY.invokeExact(ptr);
-	}
+    @Override
+    protected void tryClose(MemorySegment ptr) throws Throwable {
+        MH_DESTROY.invokeExact(ptr);
+    }
 }

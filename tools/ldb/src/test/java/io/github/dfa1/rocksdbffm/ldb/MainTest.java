@@ -13,17 +13,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 /// `System.exit`, tested here instead so the JVM running the test suite doesn't exit.
 class MainTest {
 
-	@Test
-	void run_returnsTheSubprocessExitCode(@TempDir Path dbDir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dbDir, dbOpts)) {
-			db.put("k".getBytes(), "v".getBytes());
-		}
+    @Test
+    void run_returnsTheSubprocessExitCode(@TempDir Path dbDir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dbDir, dbOpts)) {
+            db.put("k".getBytes(), "v".getBytes());
+        }
 
-		// When
-		int exitCode = Main.run(new String[] {"--db=" + dbDir, "checkconsistency"});
+        // When
+        int exitCode = Main.run(new String[] {"--db=" + dbDir, "checkconsistency"});
 
-		// Then
-		assertThat(exitCode).isZero();
-	}
+        // Then
+        assertThat(exitCode).isZero();
+    }
 }

@@ -6,26 +6,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class OptimisticTransactionOptionsTest {
 
-	@Test
-	void setSetSnapshot_roundTrips() {
-		// Given
-		try (var sut = OptimisticTransactionOptions.newOptimisticTransactionOptions()) {
+    @Test
+    void setSetSnapshot_roundTrips() {
+        // Given
+        try (var sut = OptimisticTransactionOptions.newOptimisticTransactionOptions()) {
 
-			// When
-			sut.setSetSnapshot(true);
+            // When
+            sut.setSetSnapshot(true);
 
-			// Then
-			assertThat(sut.getSetSnapshot()).isTrue();
-		}
-	}
+            // Then
+            assertThat(sut.getSetSnapshot()).isTrue();
+        }
+    }
 
-	@Test
-	void setSetSnapshot_defaultsToFalse() {
-		// Given / When
-		try (var sut = OptimisticTransactionOptions.newOptimisticTransactionOptions()) {
+    @Test
+    void setSetSnapshot_defaultsToFalse() {
+        // Given / When
+        try (var sut = OptimisticTransactionOptions.newOptimisticTransactionOptions()) {
 
-			// Then
-			assertThat(sut.getSetSnapshot()).isFalse();
-		}
-	}
+            // Then
+            assertThat(sut.getSetSnapshot()).isFalse();
+        }
+    }
 }

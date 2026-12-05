@@ -27,37 +27,37 @@ import java.lang.invoke.MethodHandle;
 /// }
 /// ```
 public final class SecondaryDB extends NativeDB
-		implements RocksDBReadOperations, RocksDBMonitoringOperations, RocksDBTracingOperations {
+        implements RocksDBReadOperations, RocksDBMonitoringOperations, RocksDBTracingOperations {
 
-	// -----------------------------------------------------------------------
-	// Method handles unique to SecondaryDB
-	// -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // Method handles unique to SecondaryDB
+    // -----------------------------------------------------------------------
 
-	/// `void rocksdb_try_catch_up_with_primary(rocksdb_t* db, char** errptr);`
-	private static final MethodHandle MH_CATCH_UP = NativeLibrary.downcall(
-		"rocksdb_try_catch_up_with_primary", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
+    /// `void rocksdb_try_catch_up_with_primary(rocksdb_t* db, char** errptr);`
+    private static final MethodHandle MH_CATCH_UP = NativeLibrary.downcall(
+        "rocksdb_try_catch_up_with_primary", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
 
-	SecondaryDB(MemorySegment ptr) {
-		super(ptr);
-	}
+    SecondaryDB(MemorySegment ptr) {
+        super(ptr);
+    }
 
-	// -----------------------------------------------------------------------
-	// Catch-up
-	// -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // Catch-up
+    // -----------------------------------------------------------------------
 
-	/// Tries to catch up with the primary by reading and applying any new records
-	/// from the primary's WAL and newly flushed SST files.
-	///
-	/// This is a best-effort operation; the secondary may still lag the primary
-	/// if the primary has not yet flushed a write.
-	public void tryCatchUpWithPrimary() {
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment err = NativeCalls.errHolder(arena);
-			MH_CATCH_UP.invokeExact(ptr(), err);
-			NativeCalls.checkError(err);
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("tryCatchUpWithPrimary failed", t);
-		}
-	}
+    /// Tries to catch up with the primary by reading and applying any new records
+    /// from the primary's WAL and newly flushed SST files.
+    ///
+    /// This is a best-effort operation; the secondary may still lag the primary
+    /// if the primary has not yet flushed a write.
+    public void tryCatchUpWithPrimary() {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment err = NativeCalls.errHolder(arena);
+            MH_CATCH_UP.invokeExact(ptr(), err);
+            NativeCalls.checkError(err);
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("tryCatchUpWithPrimary failed", t);
+        }
+    }
 }

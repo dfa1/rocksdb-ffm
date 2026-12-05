@@ -11,248 +11,248 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 
 class BackgroundJobsTest {
 
-	// -----------------------------------------------------------------------
-	// cancelAllBackgroundWork
-	// -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // cancelAllBackgroundWork
+    // -----------------------------------------------------------------------
 
-	@Test
-	void cancelAllBackgroundWork_noWait_doesNotThrow(@TempDir Path dir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
-			db.put("k".getBytes(), "v".getBytes());
+    @Test
+    void cancelAllBackgroundWork_noWait_doesNotThrow(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
+            db.put("k".getBytes(), "v".getBytes());
 
-			// When
-			assertThatNoException().isThrownBy(() -> db.cancelAllBackgroundWork(false));
+            // When
+            assertThatNoException().isThrownBy(() -> db.cancelAllBackgroundWork(false));
 
-			// Then — no exception
-		}
-	}
+            // Then — no exception
+        }
+    }
 
-	@Test
-	void cancelAllBackgroundWork_wait_doesNotThrow(@TempDir Path dir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
-			db.put("k".getBytes(), "v".getBytes());
+    @Test
+    void cancelAllBackgroundWork_wait_doesNotThrow(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
+            db.put("k".getBytes(), "v".getBytes());
 
-			// When
-			assertThatNoException().isThrownBy(() -> db.cancelAllBackgroundWork(true));
+            // When
+            assertThatNoException().isThrownBy(() -> db.cancelAllBackgroundWork(true));
 
-			// Then — no exception
-		}
-	}
+            // Then — no exception
+        }
+    }
 
-	// -----------------------------------------------------------------------
-	// disableManualCompaction / enableManualCompaction
-	// -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // disableManualCompaction / enableManualCompaction
+    // -----------------------------------------------------------------------
 
-	@Test
-	void disableAndEnableManualCompaction_doesNotThrow(@TempDir Path dir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
+    @Test
+    void disableAndEnableManualCompaction_doesNotThrow(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
 
-			// When
-			assertThatNoException().isThrownBy(() -> {
-				db.disableManualCompaction();
-				db.enableManualCompaction();
-			});
+            // When
+            assertThatNoException().isThrownBy(() -> {
+                db.disableManualCompaction();
+                db.enableManualCompaction();
+            });
 
-			// Then — no exception
-		}
-	}
+            // Then — no exception
+        }
+    }
 
-	@Test
-	void disableManualCompaction_doesNotPreventReads(@TempDir Path dir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
-			db.put("k".getBytes(), "v".getBytes());
-			db.disableManualCompaction();
+    @Test
+    void disableManualCompaction_doesNotPreventReads(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
+            db.put("k".getBytes(), "v".getBytes());
+            db.disableManualCompaction();
 
-			// When
-			byte[] result = db.get("k".getBytes());
+            // When
+            byte[] result = db.get("k".getBytes());
 
-			// Then
-			assertThat(result).isEqualTo("v".getBytes());
+            // Then
+            assertThat(result).isEqualTo("v".getBytes());
 
-			db.enableManualCompaction();
-		}
-	}
+            db.enableManualCompaction();
+        }
+    }
 
-	// -----------------------------------------------------------------------
-	// waitForCompact
-	// -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // waitForCompact
+    // -----------------------------------------------------------------------
 
-	@Test
-	void waitForCompact_defaultOptions_doesNotThrow(@TempDir Path dir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
-		     var opts = WaitForCompactOptions.create()) {
+    @Test
+    void waitForCompact_defaultOptions_doesNotThrow(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
+             var opts = WaitForCompactOptions.create()) {
 
-			db.put("k".getBytes(), "v".getBytes());
+            db.put("k".getBytes(), "v".getBytes());
 
-			// When
-			assertThatNoException().isThrownBy(() -> db.waitForCompact(opts));
+            // When
+            assertThatNoException().isThrownBy(() -> db.waitForCompact(opts));
 
-			// Then — no exception
-		}
-	}
+            // Then — no exception
+        }
+    }
 
-	@Test
-	void waitForCompact_withFlush_doesNotThrow(@TempDir Path dir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
-		     var opts = WaitForCompactOptions.create().setFlush(true)) {
+    @Test
+    void waitForCompact_withFlush_doesNotThrow(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
+             var opts = WaitForCompactOptions.create().setFlush(true)) {
 
-			db.put("k".getBytes(), "v".getBytes());
+            db.put("k".getBytes(), "v".getBytes());
 
-			// When
-			assertThatNoException().isThrownBy(() -> db.waitForCompact(opts));
+            // When
+            assertThatNoException().isThrownBy(() -> db.waitForCompact(opts));
 
-			// Then — no exception
-		}
-	}
+            // Then — no exception
+        }
+    }
 
-	@Test
-	void waitForCompact_withTimeout_doesNotThrow(@TempDir Path dir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
-		     var opts = WaitForCompactOptions.create().setTimeout(Duration.ofSeconds(5))) {
+    @Test
+    void waitForCompact_withTimeout_doesNotThrow(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
+             var opts = WaitForCompactOptions.create().setTimeout(Duration.ofSeconds(5))) {
 
-			db.put("k".getBytes(), "v".getBytes());
+            db.put("k".getBytes(), "v".getBytes());
 
-			// When
-			assertThatNoException().isThrownBy(() -> db.waitForCompact(opts));
+            // When
+            assertThatNoException().isThrownBy(() -> db.waitForCompact(opts));
 
-			// Then — no exception
-		}
-	}
+            // Then — no exception
+        }
+    }
 
-	// -----------------------------------------------------------------------
-	// blob files — cancelAllBackgroundWork / manual compaction / waitForCompact
-	// (gained via RocksDBWriteOperations)
-	// -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // blob files — cancelAllBackgroundWork / manual compaction / waitForCompact
+    // (gained via RocksDBWriteOperations)
+    // -----------------------------------------------------------------------
 
-	@Test
-	void cancelAllBackgroundWork_blobDb_doesNotThrow(@TempDir Path dir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true).setEnableBlobFiles(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
-			db.put("k".getBytes(), "v".getBytes());
+    @Test
+    void cancelAllBackgroundWork_blobDb_doesNotThrow(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true).setEnableBlobFiles(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
+            db.put("k".getBytes(), "v".getBytes());
 
-			// When
-			assertThatNoException().isThrownBy(() -> db.cancelAllBackgroundWork(false));
+            // When
+            assertThatNoException().isThrownBy(() -> db.cancelAllBackgroundWork(false));
 
-			// Then — no exception
-		}
-	}
+            // Then — no exception
+        }
+    }
 
-	@Test
-	void disableAndEnableManualCompaction_blobDb_doesNotThrow(@TempDir Path dir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true).setEnableBlobFiles(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
+    @Test
+    void disableAndEnableManualCompaction_blobDb_doesNotThrow(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true).setEnableBlobFiles(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
 
-			// When
-			assertThatNoException().isThrownBy(() -> {
-				db.disableManualCompaction();
-				db.enableManualCompaction();
-			});
+            // When
+            assertThatNoException().isThrownBy(() -> {
+                db.disableManualCompaction();
+                db.enableManualCompaction();
+            });
 
-			// Then — no exception
-		}
-	}
+            // Then — no exception
+        }
+    }
 
-	@Test
-	void waitForCompact_blobDb_defaultOptions_doesNotThrow(@TempDir Path dir) {
-		// Given
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true).setEnableBlobFiles(true); var db = RocksDB.openReadWrite(dir, dbOpts);
-		     var opts = WaitForCompactOptions.create()) {
-			db.put("k".getBytes(), "v".getBytes());
+    @Test
+    void waitForCompact_blobDb_defaultOptions_doesNotThrow(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true).setEnableBlobFiles(true); var db = RocksDB.openReadWrite(dir, dbOpts);
+             var opts = WaitForCompactOptions.create()) {
+            db.put("k".getBytes(), "v".getBytes());
 
-			// When
-			assertThatNoException().isThrownBy(() -> db.waitForCompact(opts));
+            // When
+            assertThatNoException().isThrownBy(() -> db.waitForCompact(opts));
 
-			// Then — no exception
-		}
-	}
+            // Then — no exception
+        }
+    }
 
-	// -----------------------------------------------------------------------
-	// WaitForCompactOptions round-trips
-	// -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // WaitForCompactOptions round-trips
+    // -----------------------------------------------------------------------
 
-	@Test
-	void waitForCompactOptions_abortOnPause_roundTrips() {
-		// Given
-		try (var opts = WaitForCompactOptions.create()) {
-			assertThat(opts.isAbortOnPause()).isFalse();
+    @Test
+    void waitForCompactOptions_abortOnPause_roundTrips() {
+        // Given
+        try (var opts = WaitForCompactOptions.create()) {
+            assertThat(opts.isAbortOnPause()).isFalse();
 
-			// When
-			opts.setAbortOnPause(true);
+            // When
+            opts.setAbortOnPause(true);
 
-			// Then
-			assertThat(opts.isAbortOnPause()).isTrue();
+            // Then
+            assertThat(opts.isAbortOnPause()).isTrue();
 
-			// When
-			opts.setAbortOnPause(false);
+            // When
+            opts.setAbortOnPause(false);
 
-			// Then
-			assertThat(opts.isAbortOnPause()).isFalse();
-		}
-	}
+            // Then
+            assertThat(opts.isAbortOnPause()).isFalse();
+        }
+    }
 
-	@Test
-	void waitForCompactOptions_flush_roundTrips() {
-		// Given
-		try (var opts = WaitForCompactOptions.create()) {
-			assertThat(opts.isFlush()).isFalse();
+    @Test
+    void waitForCompactOptions_flush_roundTrips() {
+        // Given
+        try (var opts = WaitForCompactOptions.create()) {
+            assertThat(opts.isFlush()).isFalse();
 
-			// When
-			opts.setFlush(true);
+            // When
+            opts.setFlush(true);
 
-			// Then
-			assertThat(opts.isFlush()).isTrue();
-		}
-	}
+            // Then
+            assertThat(opts.isFlush()).isTrue();
+        }
+    }
 
-	@Test
-	void waitForCompactOptions_closeDb_roundTrips() {
-		// Given
-		try (var opts = WaitForCompactOptions.create()) {
-			assertThat(opts.isCloseDb()).isFalse();
+    @Test
+    void waitForCompactOptions_closeDb_roundTrips() {
+        // Given
+        try (var opts = WaitForCompactOptions.create()) {
+            assertThat(opts.isCloseDb()).isFalse();
 
-			// When
-			opts.setCloseDb(true);
+            // When
+            opts.setCloseDb(true);
 
-			// Then
-			assertThat(opts.isCloseDb()).isTrue();
-		}
-	}
+            // Then
+            assertThat(opts.isCloseDb()).isTrue();
+        }
+    }
 
-	@Test
-	void waitForCompactOptions_timeout_roundTrips() {
-		// Given
-		try (var opts = WaitForCompactOptions.create()) {
-			assertThat(opts.getTimeout()).isEqualTo(Duration.ZERO);
+    @Test
+    void waitForCompactOptions_timeout_roundTrips() {
+        // Given
+        try (var opts = WaitForCompactOptions.create()) {
+            assertThat(opts.getTimeout()).isEqualTo(Duration.ZERO);
 
-			// When
-			opts.setTimeout(Duration.ofSeconds(10));
+            // When
+            opts.setTimeout(Duration.ofSeconds(10));
 
-			// Then
-			assertThat(opts.getTimeout()).isEqualTo(Duration.ofSeconds(10));
-		}
-	}
+            // Then
+            assertThat(opts.getTimeout()).isEqualTo(Duration.ofSeconds(10));
+        }
+    }
 
-	@Test
-	void waitForCompactOptions_chaining_setsAllFields() {
-		// Given / When
-		try (var opts = WaitForCompactOptions.create()
-				.setAbortOnPause(true)
-				.setFlush(true)
-				.setCloseDb(false)
-				.setTimeout(Duration.ofMillis(500))) {
+    @Test
+    void waitForCompactOptions_chaining_setsAllFields() {
+        // Given / When
+        try (var opts = WaitForCompactOptions.create()
+                .setAbortOnPause(true)
+                .setFlush(true)
+                .setCloseDb(false)
+                .setTimeout(Duration.ofMillis(500))) {
 
-			// Then
-			assertThat(opts.isAbortOnPause()).isTrue();
-			assertThat(opts.isFlush()).isTrue();
-			assertThat(opts.isCloseDb()).isFalse();
-			assertThat(opts.getTimeout()).isEqualTo(Duration.ofMillis(500));
-		}
-	}
+            // Then
+            assertThat(opts.isAbortOnPause()).isTrue();
+            assertThat(opts.isFlush()).isTrue();
+            assertThat(opts.isCloseDb()).isFalse();
+            assertThat(opts.getTimeout()).isEqualTo(Duration.ofMillis(500));
+        }
+    }
 }

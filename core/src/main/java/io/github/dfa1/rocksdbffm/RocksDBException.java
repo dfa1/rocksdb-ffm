@@ -11,7 +11,7 @@ package io.github.dfa1.rocksdbffm;
 /// RocksDB error, so catching `RocksDBException` means exactly one thing.
 public class RocksDBException extends RuntimeException {
 
-	RocksDBException(String message) {
-		super(message);
-	}
+    RocksDBException(String message) {
+        super(message);
+    }
 }

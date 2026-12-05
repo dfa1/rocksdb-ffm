@@ -37,71 +37,71 @@ import java.util.concurrent.TimeUnit;
 @Fork(value = 1, jvmArgsPrepend = {"--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"})
 public class OwnershipLifecycleBenchmark {
 
-	private Path dbPath;
-	private ReadWriteDB db;
-	private ReadOptions readOptions;
+    private Path dbPath;
+    private ReadWriteDB db;
+    private ReadOptions readOptions;
 
-	@Setup(Level.Trial)
-	public void setup() throws IOException {
-		dbPath = Files.createTempDirectory("bench-ownership-");
-		try (var opts = Options.newOptions().setCreateIfMissing(true)) {
-			db = RocksDB.openReadWrite(dbPath, opts);
-		}
-		for (int i = 0; i < 1000; i++) {
-			db.put(("key-" + i).getBytes(), "value".getBytes());
-		}
-		readOptions = ReadOptions.newReadOptions();
-	}
+    @Setup(Level.Trial)
+    public void setup() throws IOException {
+        dbPath = Files.createTempDirectory("bench-ownership-");
+        try (var opts = Options.newOptions().setCreateIfMissing(true)) {
+            db = RocksDB.openReadWrite(dbPath, opts);
+        }
+        for (int i = 0; i < 1000; i++) {
+            db.put(("key-" + i).getBytes(), "value".getBytes());
+        }
+        readOptions = ReadOptions.newReadOptions();
+    }
 
-	@TearDown(Level.Trial)
-	public void tearDown() throws IOException {
-		readOptions.close();
-		db.close();
-		TestData.deleteDir(dbPath);
-	}
+    @TearDown(Level.Trial)
+    public void tearDown() throws IOException {
+        readOptions.close();
+        db.close();
+        TestData.deleteDir(dbPath);
+    }
 
-	/// Iterator with the immortal default options: one parent (the database).
-	@Benchmark
-	public void iteratorDefaultOptions() {
-		try (var it = db.newIterator()) {
-			it.seekToFirst();
-		}
-	}
+    /// Iterator with the immortal default options: one parent (the database).
+    @Benchmark
+    public void iteratorDefaultOptions() {
+        try (var it = db.newIterator()) {
+            it.seekToFirst();
+        }
+    }
 
-	/// Iterator with explicit options: two parents (the database and the options).
-	@Benchmark
-	public void iteratorExplicitOptions() {
-		try (var it = db.newIterator(readOptions)) {
-			it.seekToFirst();
-		}
-	}
+    /// Iterator with explicit options: two parents (the database and the options).
+    @Benchmark
+    public void iteratorExplicitOptions() {
+        try (var it = db.newIterator(readOptions)) {
+            it.seekToFirst();
+        }
+    }
 
-	/// The read path: every `key()` and `value()` reads the iterator's length slot. 1000 entries per operation.
-	@Benchmark
-	public long iteratorScanKeysAndValues() {
-		long total = 0;
-		try (var it = db.newIterator()) {
-			for (it.seekToFirst(); it.isValid(); it.next()) {
-				total += it.key().length + it.value().length;
-			}
-		}
-		return total;
-	}
+    /// The read path: every `key()` and `value()` reads the iterator's length slot. 1000 entries per operation.
+    @Benchmark
+    public long iteratorScanKeysAndValues() {
+        long total = 0;
+        try (var it = db.newIterator()) {
+            for (it.seekToFirst(); it.isValid(); it.next()) {
+                total += it.key().length + it.value().length;
+            }
+        }
+        return total;
+    }
 
-	@Benchmark
-	public void snapshotGetRelease() {
-		db.getSnapshot().close();
-	}
+    @Benchmark
+    public void snapshotGetRelease() {
+        db.getSnapshot().close();
+    }
 
-	@Benchmark
-	public void readOptionsCreateClose() {
-		ReadOptions.newReadOptions().close();
-	}
+    @Benchmark
+    public void readOptionsCreateClose() {
+        ReadOptions.newReadOptions().close();
+    }
 
-	public static void main(String[] args) throws Exception {
-		new Runner(new OptionsBuilder()
-				.include(OwnershipLifecycleBenchmark.class.getSimpleName())
-				.addProfiler(GCProfiler.class)
-				.build()).run();
-	}
+    public static void main(String[] args) throws Exception {
+        new Runner(new OptionsBuilder()
+                .include(OwnershipLifecycleBenchmark.class.getSimpleName())
+                .addProfiler(GCProfiler.class)
+                .build()).run();
+    }
 }

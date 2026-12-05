@@ -42,95 +42,95 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /// nothing left for it to join. A shutdown hook is the last point where that is still possible.
 final class BackgroundUpcallThreads {
 
-	/// Upper bound on how long [#drain()] waits for the background threads to go away. Draining
-	/// normally takes well under a millisecond; the bound only matters if a thread is wedged for
-	/// some unrelated reason, and timing out is no worse than not having the hook at all.
-	private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(5);
+    /// Upper bound on how long [#drain()] waits for the background threads to go away. Draining
+    /// normally takes well under a millisecond; the bound only matters if a thread is wedged for
+    /// some unrelated reason, and timing out is no worse than not having the hook at all.
+    private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(5);
 
-	/// Threads RocksDB called one of our upcalls on. Identity-based (`Thread` does not override
-	/// `equals`), so there is one entry per thread, not one per callback.
-	private static final KeySetView<Thread, Boolean> THREADS = ConcurrentHashMap.newKeySet();
+    /// Threads RocksDB called one of our upcalls on. Identity-based (`Thread` does not override
+    /// `equals`), so there is one entry per thread, not one per callback.
+    private static final KeySetView<Thread, Boolean> THREADS = ConcurrentHashMap.newKeySet();
 
-	/// Size past which [#track()] sweeps dead threads out of [#THREADS].
-	///
-	/// Pool threads are created once and live for the process, but they are not the only ones that
-	/// reach here: a merge operator's callbacks also run on the short-lived subcompaction threads
-	/// RocksDB spawns per compaction and joins when it finishes. Without a sweep those would
-	/// accumulate one dead `Thread` reference per compaction, forever.
-	private static final int PRUNE_THRESHOLD = 64;
+    /// Size past which [#track()] sweeps dead threads out of [#THREADS].
+    ///
+    /// Pool threads are created once and live for the process, but they are not the only ones that
+    /// reach here: a merge operator's callbacks also run on the short-lived subcompaction threads
+    /// RocksDB spawns per compaction and joins when it finishes. Without a sweep those would
+    /// accumulate one dead `Thread` reference per compaction, forever.
+    private static final int PRUNE_THRESHOLD = 64;
 
-	private static final AtomicBoolean HOOK_INSTALLED = new AtomicBoolean();
+    private static final AtomicBoolean HOOK_INSTALLED = new AtomicBoolean();
 
-	private BackgroundUpcallThreads() {
-	}
+    private BackgroundUpcallThreads() {
+    }
 
-	/// Installs the shutdown hook that drains RocksDB's background threads, unless it is already
-	/// installed. Called when a callback is registered rather than when one fires, so that the
-	/// hook is set up on an ordinary Java thread instead of from inside a native upcall.
-	static void installShutdownDrain() {
-		if (HOOK_INSTALLED.compareAndSet(false, true)) {
-			try {
-				Runtime.getRuntime().addShutdownHook(
-						new Thread(BackgroundUpcallThreads::drain, "rocksdbffm-background-thread-drain"));
-			} catch (IllegalStateException _) {
-				// Nothing left to arm: the JVM is already on its way out, so any callback
-				// registered now will not outlive it.
-			}
-		}
-	}
+    /// Installs the shutdown hook that drains RocksDB's background threads, unless it is already
+    /// installed. Called when a callback is registered rather than when one fires, so that the
+    /// hook is set up on an ordinary Java thread instead of from inside a native upcall.
+    static void installShutdownDrain() {
+        if (HOOK_INSTALLED.compareAndSet(false, true)) {
+            try {
+                Runtime.getRuntime().addShutdownHook(
+                        new Thread(BackgroundUpcallThreads::drain, "rocksdbffm-background-thread-drain"));
+            } catch (IllegalStateException _) {
+                // Nothing left to arm: the JVM is already on its way out, so any callback
+                // registered now will not outlive it.
+            }
+        }
+    }
 
-	/// Records that the calling thread has run an upcall, and is therefore an attached JVM thread
-	/// that [#drain()] must wait for. Called from every upcall dispatch that RocksDB can invoke on
-	/// a background thread, including hot ones like a merge operator's `full_merge`.
-	///
-	/// The common case — a pool thread that is already tracked — is one `ConcurrentHashMap` lookup
-	/// that finds the entry and writes nothing. Sweeping is amortized onto the rare call that adds
-	/// a thread, so a callback firing repeatedly on the same thread never pays for it.
-	static void track() {
-		if (THREADS.add(Thread.currentThread()) && THREADS.size() > PRUNE_THRESHOLD) {
-			THREADS.removeIf(thread -> !thread.isAlive());
-		}
-	}
+    /// Records that the calling thread has run an upcall, and is therefore an attached JVM thread
+    /// that [#drain()] must wait for. Called from every upcall dispatch that RocksDB can invoke on
+    /// a background thread, including hot ones like a merge operator's `full_merge`.
+    ///
+    /// The common case — a pool thread that is already tracked — is one `ConcurrentHashMap` lookup
+    /// that finds the entry and writes nothing. Sweeping is amortized onto the rare call that adds
+    /// a thread, so a callback firing repeatedly on the same thread never pays for it.
+    static void track() {
+        if (THREADS.add(Thread.currentThread()) && THREADS.size() > PRUNE_THRESHOLD) {
+            THREADS.removeIf(thread -> !thread.isAlive());
+        }
+    }
 
-	/// Shrinks the default `Env`'s thread pools to zero and waits for the tracked threads to
-	/// terminate — and with them, to detach from the JVM.
-	///
-	/// Only the low- and high-priority pools are shrunk: they are the only ones this library can
-	/// populate. RocksDB's bottom-priority pool defaults to zero threads and there is no API here
-	/// to grow it, and subcompaction threads are joined by the compaction that spawned them, long
-	/// before the JVM starts exiting.
-	///
-	/// This does stop background flushes and compactions for any database still open at shutdown,
-	/// including work already queued. That is a deliberate trade: shutdown hooks run concurrently
-	/// with no ordering guarantee, so a database still open here is one the application never
-	/// closed, and its queued background work was not going to survive the exit either way.
-	private static void drain() {
-		Env.DEFAULTS.setBackgroundThreads(0);
-		Env.DEFAULTS.setHighPriorityBackgroundThreads(0);
-		awaitTermination(THREADS, DRAIN_TIMEOUT);
-	}
+    /// Shrinks the default `Env`'s thread pools to zero and waits for the tracked threads to
+    /// terminate — and with them, to detach from the JVM.
+    ///
+    /// Only the low- and high-priority pools are shrunk: they are the only ones this library can
+    /// populate. RocksDB's bottom-priority pool defaults to zero threads and there is no API here
+    /// to grow it, and subcompaction threads are joined by the compaction that spawned them, long
+    /// before the JVM starts exiting.
+    ///
+    /// This does stop background flushes and compactions for any database still open at shutdown,
+    /// including work already queued. That is a deliberate trade: shutdown hooks run concurrently
+    /// with no ordering guarantee, so a database still open here is one the application never
+    /// closed, and its queued background work was not going to survive the exit either way.
+    private static void drain() {
+        Env.DEFAULTS.setBackgroundThreads(0);
+        Env.DEFAULTS.setHighPriorityBackgroundThreads(0);
+        awaitTermination(THREADS, DRAIN_TIMEOUT);
+    }
 
-	/// Waits, in iteration order, for each of `threads` to terminate — stopping early once
-	/// `timeout` has elapsed since this call started, or if the waiting thread itself is
-	/// interrupted. Package-private (rather than `private`) so it can be unit tested directly
-	/// with a short `timeout`, instead of a test needing to wait out the real 5-second
-	/// [#DRAIN_TIMEOUT] to exercise the deadline-exceeded branch.
-	///
-	/// @param threads the threads to wait for
-	/// @param timeout the maximum total time to wait across all of `threads`
-	static void awaitTermination(Set<Thread> threads, Duration timeout) {
-		long deadline = System.nanoTime() + timeout.toNanos();
-		for (Thread thread : threads) {
-			long remaining = deadline - System.nanoTime();
-			if (remaining <= 0) {
-				return;
-			}
-			try {
-				thread.join(Duration.ofNanos(remaining));
-			} catch (InterruptedException _) {
-				Thread.currentThread().interrupt();
-				return;
-			}
-		}
-	}
+    /// Waits, in iteration order, for each of `threads` to terminate — stopping early once
+    /// `timeout` has elapsed since this call started, or if the waiting thread itself is
+    /// interrupted. Package-private (rather than `private`) so it can be unit tested directly
+    /// with a short `timeout`, instead of a test needing to wait out the real 5-second
+    /// [#DRAIN_TIMEOUT] to exercise the deadline-exceeded branch.
+    ///
+    /// @param threads the threads to wait for
+    /// @param timeout the maximum total time to wait across all of `threads`
+    static void awaitTermination(Set<Thread> threads, Duration timeout) {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        for (Thread thread : threads) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) {
+                return;
+            }
+            try {
+                thread.join(Duration.ofNanos(remaining));
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
 }

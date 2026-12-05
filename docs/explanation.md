@@ -91,8 +91,8 @@ clears the argument's pointer, and its `close()` does nothing from then on
 try (var policy = FilterPolicy.newBloom(10);
      var tableConfig = BlockBasedTableOptions.newBlockBasedConfig().setFilterPolicy(policy);
      var options = Options.newOptions().setTableFormatConfig(tableConfig)) {
-	// policy.close() is a no-op: the table config frees it. The options copied the table config,
-	// so tableConfig.close() frees only its own copy
+    // policy.close() is a no-op: the table config frees it. The options copied the table config,
+    // so tableConfig.close() frees only its own copy
 }
 ```
 
@@ -338,9 +338,9 @@ you handle:
 
 ```java
 switch (db.get(key, dst)) {
-	case CopyResult.Copied() -> dst.flip();
-	case CopyResult.NotEnoughCapacity(long required) -> retryWithCapacity(required);
-	case CopyResult.NotFound() -> handleMiss();
+    case CopyResult.Copied() -> dst.flip();
+    case CopyResult.NotEnoughCapacity(long required) -> retryWithCapacity(required);
+    case CopyResult.NotFound() -> handleMiss();
 }
 ```
 

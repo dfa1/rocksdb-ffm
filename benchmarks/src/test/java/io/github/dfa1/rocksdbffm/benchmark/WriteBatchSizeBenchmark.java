@@ -39,112 +39,112 @@ import java.util.concurrent.TimeUnit;
 @Fork(value = 1, jvmArgsPrepend = {"--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"})
 public class WriteBatchSizeBenchmark {
 
-	@Param({"1", "10", "20", "50", "100", "200", "400"})
-	private int batchSize;
+    @Param({"1", "10", "20", "50", "100", "200", "400"})
+    private int batchSize;
 
-	private ReadWriteDB db;
-	private Path dbPath;
-	private WriteBatch batch;
-	private Arena arena;
+    private ReadWriteDB db;
+    private Path dbPath;
+    private WriteBatch batch;
+    private Arena arena;
 
-	private byte[][] batchKeys;
-	private byte[][] batchValues;
-	private ByteBuffer[] batchKeysByteBuffer;
-	private ByteBuffer[] batchValuesByteBuffer;
-	private MemorySegment[] batchKeysMemorySegment;
-	private MemorySegment[] batchValuesMemorySegment;
+    private byte[][] batchKeys;
+    private byte[][] batchValues;
+    private ByteBuffer[] batchKeysByteBuffer;
+    private ByteBuffer[] batchValuesByteBuffer;
+    private MemorySegment[] batchKeysMemorySegment;
+    private MemorySegment[] batchValuesMemorySegment;
 
-	@Setup(Level.Trial)
-	public void setup() throws Exception {
-		dbPath = Files.createTempDirectory("bench-writebatch-");
-		try (Options createOptions = Options.newOptions().setCreateIfMissing(true)) {
-			db = RocksDB.openReadWrite(dbPath, createOptions);
-		}
-		batch = WriteBatch.create();
-		arena = Arena.ofConfined();
+    @Setup(Level.Trial)
+    public void setup() throws Exception {
+        dbPath = Files.createTempDirectory("bench-writebatch-");
+        try (Options createOptions = Options.newOptions().setCreateIfMissing(true)) {
+            db = RocksDB.openReadWrite(dbPath, createOptions);
+        }
+        batch = WriteBatch.create();
+        arena = Arena.ofConfined();
 
-		batchKeys = TestData.batchKeys(batchSize);
-		batchValues = TestData.batchValues(batchSize);
+        batchKeys = TestData.batchKeys(batchSize);
+        batchValues = TestData.batchValues(batchSize);
 
-		batchKeysByteBuffer = new ByteBuffer[batchSize];
-		batchValuesByteBuffer = new ByteBuffer[batchSize];
-		for (int i = 0; i < batchSize; i++) {
-			batchKeysByteBuffer[i] = ByteBuffer.allocateDirect(batchKeys[i].length).put(batchKeys[i]).flip();
-			batchValuesByteBuffer[i] = ByteBuffer.allocateDirect(batchValues[i].length).put(batchValues[i]).flip();
-		}
+        batchKeysByteBuffer = new ByteBuffer[batchSize];
+        batchValuesByteBuffer = new ByteBuffer[batchSize];
+        for (int i = 0; i < batchSize; i++) {
+            batchKeysByteBuffer[i] = ByteBuffer.allocateDirect(batchKeys[i].length).put(batchKeys[i]).flip();
+            batchValuesByteBuffer[i] = ByteBuffer.allocateDirect(batchValues[i].length).put(batchValues[i]).flip();
+        }
 
-		batchKeysMemorySegment = new MemorySegment[batchSize];
-		batchValuesMemorySegment = new MemorySegment[batchSize];
-		for (int i = 0; i < batchSize; i++) {
-			batchKeysMemorySegment[i] = arena.allocateFrom(ValueLayout.JAVA_BYTE, batchKeys[i]);
-			batchValuesMemorySegment[i] = arena.allocateFrom(ValueLayout.JAVA_BYTE, batchValues[i]);
-		}
-	}
+        batchKeysMemorySegment = new MemorySegment[batchSize];
+        batchValuesMemorySegment = new MemorySegment[batchSize];
+        for (int i = 0; i < batchSize; i++) {
+            batchKeysMemorySegment[i] = arena.allocateFrom(ValueLayout.JAVA_BYTE, batchKeys[i]);
+            batchValuesMemorySegment[i] = arena.allocateFrom(ValueLayout.JAVA_BYTE, batchValues[i]);
+        }
+    }
 
-	@TearDown(Level.Trial)
-	public void teardown() throws IOException {
-		batch.close();
-		db.close();
-		arena.close();
-		TestData.deleteDir(dbPath);
-	}
+    @TearDown(Level.Trial)
+    public void teardown() throws IOException {
+        batch.close();
+        db.close();
+        arena.close();
+        TestData.deleteDir(dbPath);
+    }
 
-	// ---- byte[] tier ---------------------------------------------------
+    // ---- byte[] tier ---------------------------------------------------
 
-	@Benchmark
-	public void batchWritesByteArray() {
-		batch.clear();
-		for (int i = 0; i < batchSize; i++) {
-			batch.put(batchKeys[i], batchValues[i]);
-		}
-		db.write(batch);
-	}
+    @Benchmark
+    public void batchWritesByteArray() {
+        batch.clear();
+        for (int i = 0; i < batchSize; i++) {
+            batch.put(batchKeys[i], batchValues[i]);
+        }
+        db.write(batch);
+    }
 
-	@Benchmark
-	public void batchWritesArena() {
-		batch.clear();
-		try (Arena txArena = Arena.ofConfined()) {
-			for (int i = 0; i < batchSize; i++) {
-				batch.put(txArena, batchKeys[i], batchValues[i]);
-			}
-			db.write(txArena, batch);
-		}
-	}
+    @Benchmark
+    public void batchWritesArena() {
+        batch.clear();
+        try (Arena txArena = Arena.ofConfined()) {
+            for (int i = 0; i < batchSize; i++) {
+                batch.put(txArena, batchKeys[i], batchValues[i]);
+            }
+            db.write(txArena, batch);
+        }
+    }
 
-	// ---- ByteBuffer tier (zero-copy) ------------------------------------
+    // ---- ByteBuffer tier (zero-copy) ------------------------------------
 
-	@Benchmark
-	public void batchWritesByteBuffer() {
-		batch.clear();
-		for (int i = 0; i < batchSize; i++) {
-			batchKeysByteBuffer[i].rewind();
-			batchValuesByteBuffer[i].rewind();
-			batch.put(batchKeysByteBuffer[i], batchValuesByteBuffer[i]);
-		}
-		db.write(batch);
-	}
+    @Benchmark
+    public void batchWritesByteBuffer() {
+        batch.clear();
+        for (int i = 0; i < batchSize; i++) {
+            batchKeysByteBuffer[i].rewind();
+            batchValuesByteBuffer[i].rewind();
+            batch.put(batchKeysByteBuffer[i], batchValuesByteBuffer[i]);
+        }
+        db.write(batch);
+    }
 
-	// ---- MemorySegment tier (zero-copy) ----------------------------------
+    // ---- MemorySegment tier (zero-copy) ----------------------------------
 
-	@Benchmark
-	public void batchWritesMemorySegment() {
-		batch.clear();
-		for (int i = 0; i < batchSize; i++) {
-			batch.put(batchKeysMemorySegment[i], batchValuesMemorySegment[i]);
-		}
-		db.write(batch);
-	}
+    @Benchmark
+    public void batchWritesMemorySegment() {
+        batch.clear();
+        for (int i = 0; i < batchSize; i++) {
+            batch.put(batchKeysMemorySegment[i], batchValuesMemorySegment[i]);
+        }
+        db.write(batch);
+    }
 
-	/// Runs this class with [GCProfiler] attached. `-Djmh.forks=<n>` overrides the `@Fork`
-	/// count above.
-	static void main() throws Exception {
-		OptionsBuilder builder = new OptionsBuilder();
-		builder.addProfiler(GCProfiler.class);
-		builder.include(WriteBatchSizeBenchmark.class.getSimpleName());
-		String forks = System.getProperty("jmh.forks");
-		if (forks != null) {
-			builder.forks(Integer.parseInt(forks));
-		}
-		new org.openjdk.jmh.runner.Runner(builder.build()).run();
-	}
+    /// Runs this class with [GCProfiler] attached. `-Djmh.forks=<n>` overrides the `@Fork`
+    /// count above.
+    static void main() throws Exception {
+        OptionsBuilder builder = new OptionsBuilder();
+        builder.addProfiler(GCProfiler.class);
+        builder.include(WriteBatchSizeBenchmark.class.getSimpleName());
+        String forks = System.getProperty("jmh.forks");
+        if (forks != null) {
+            builder.forks(Integer.parseInt(forks));
+        }
+        new org.openjdk.jmh.runner.Runner(builder.build()).run();
+    }
 }

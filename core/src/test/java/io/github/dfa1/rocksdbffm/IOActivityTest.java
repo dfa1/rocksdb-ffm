@@ -8,22 +8,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class IOActivityTest {
 
-	@ParameterizedTest
-	@EnumSource(IOActivity.class)
-	void fromValue_roundTrips(IOActivity activity) {
-		// Given / When
-		var result = IOActivity.fromValue(activity.getValue());
+    @ParameterizedTest
+    @EnumSource(IOActivity.class)
+    void fromValue_roundTrips(IOActivity activity) {
+        // Given / When
+        var result = IOActivity.fromValue(activity.getValue());
 
-		// Then
-		assertThat(result).isEqualTo(activity);
-	}
+        // Then
+        assertThat(result).isEqualTo(activity);
+    }
 
-	@Test
-	void fromValue_unknownValue_fallsBackToUnknown() {
-		// Given / When
-		var result = IOActivity.fromValue(0x42);
+    @Test
+    void fromValue_unknownValue_fallsBackToUnknown() {
+        // Given / When
+        var result = IOActivity.fromValue(0x42);
 
-		// Then
-		assertThat(result).isEqualTo(IOActivity.UNKNOWN);
-	}
+        // Then
+        assertThat(result).isEqualTo(IOActivity.UNKNOWN);
+    }
 }

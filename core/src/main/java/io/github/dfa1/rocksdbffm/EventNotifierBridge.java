@@ -23,208 +23,208 @@ import java.util.function.Function;
 /// when that `shared_ptr`'s refcount hits zero — the only reliable point to unregister.
 final class EventNotifierBridge {
 
-	private EventNotifierBridge() {
-	}
+    private EventNotifierBridge() {
+    }
 
-	/// `rocksdb_eventlistener_t* rocksdb_eventlistener_create(void* state_, void (*destructor_)(void*), on_flush_begin_cb on_flush_begin, on_flush_completed_cb on_flush_completed, on_compaction_begin_cb on_compaction_begin, on_compaction_completed_cb on_compaction_completed, on_subcompaction_begin_cb on_subcompaction_begin, on_subcompaction_completed_cb on_subcompaction_completed, on_external_file_ingested_cb on_external_file_ingested, on_background_error_cb on_background_error, on_stall_conditions_changed_cb on_stall_conditions_changed, on_memtable_sealed_cb on_memtable_sealed);`
-	private static final MethodHandle MH_EVENTLISTENER_CREATE = NativeLibrary.downcall(
-		"rocksdb_eventlistener_create", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
+    /// `rocksdb_eventlistener_t* rocksdb_eventlistener_create(void* state_, void (*destructor_)(void*), on_flush_begin_cb on_flush_begin, on_flush_completed_cb on_flush_completed, on_compaction_begin_cb on_compaction_begin, on_compaction_completed_cb on_compaction_completed, on_subcompaction_begin_cb on_subcompaction_begin, on_subcompaction_completed_cb on_subcompaction_completed, on_external_file_ingested_cb on_external_file_ingested, on_background_error_cb on_background_error, on_stall_conditions_changed_cb on_stall_conditions_changed, on_memtable_sealed_cb on_memtable_sealed);`
+    private static final MethodHandle MH_EVENTLISTENER_CREATE = NativeLibrary.downcall(
+        "rocksdb_eventlistener_create", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
 
-	/// `void rocksdb_options_add_eventlistener(rocksdb_options_t*, rocksdb_eventlistener_t*);`
-	private static final MethodHandle MH_OPTIONS_ADD_EVENTLISTENER = NativeLibrary.downcall(
-		"rocksdb_options_add_eventlistener", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
+    /// `void rocksdb_options_add_eventlistener(rocksdb_options_t*, rocksdb_eventlistener_t*);`
+    private static final MethodHandle MH_OPTIONS_ADD_EVENTLISTENER = NativeLibrary.downcall(
+        "rocksdb_options_add_eventlistener", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
 
-	/// `void rocksdb_status_ptr_get_error(rocksdb_status_ptr_t* status, char** errptr);`
-	private static final MethodHandle MH_STATUS_PTR_GET_ERROR = NativeLibrary.downcall(
-		"rocksdb_status_ptr_get_error", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
+    /// `void rocksdb_status_ptr_get_error(rocksdb_status_ptr_t* status, char** errptr);`
+    private static final MethodHandle MH_STATUS_PTR_GET_ERROR = NativeLibrary.downcall(
+        "rocksdb_status_ptr_get_error", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
 
-	private static final FunctionDescriptor DB_SCOPED_INFO_DESC = FunctionDescriptor.ofVoid(
-			ValueLayout.ADDRESS,  // state
-			ValueLayout.ADDRESS,  // rocksdb_t* db -- deliberately unused, see EventNotifier
-			ValueLayout.ADDRESS   // info
-	);
+    private static final FunctionDescriptor DB_SCOPED_INFO_DESC = FunctionDescriptor.ofVoid(
+            ValueLayout.ADDRESS,  // state
+            ValueLayout.ADDRESS,  // rocksdb_t* db -- deliberately unused, see EventNotifier
+            ValueLayout.ADDRESS   // info
+    );
 
-	private static final FunctionDescriptor INFO_ONLY_DESC = FunctionDescriptor.ofVoid(
-			ValueLayout.ADDRESS,  // state
-			ValueLayout.ADDRESS   // info
-	);
+    private static final FunctionDescriptor INFO_ONLY_DESC = FunctionDescriptor.ofVoid(
+            ValueLayout.ADDRESS,  // state
+            ValueLayout.ADDRESS   // info
+    );
 
-	private static final FunctionDescriptor BACKGROUND_ERROR_DESC = FunctionDescriptor.ofVoid(
-			ValueLayout.ADDRESS,   // state
-			ValueLayout.JAVA_INT,  // uint32_t reason
-			ValueLayout.ADDRESS    // rocksdb_status_ptr_t* status
-	);
+    private static final FunctionDescriptor BACKGROUND_ERROR_DESC = FunctionDescriptor.ofVoid(
+            ValueLayout.ADDRESS,   // state
+            ValueLayout.JAVA_INT,  // uint32_t reason
+            ValueLayout.ADDRESS    // rocksdb_status_ptr_t* status
+    );
 
-	private static final FunctionDescriptor DESTRUCTOR_DESC = FunctionDescriptor.ofVoid(ValueLayout.ADDRESS);
+    private static final FunctionDescriptor DESTRUCTOR_DESC = FunctionDescriptor.ofVoid(ValueLayout.ADDRESS);
 
-	// One global upcall stub per callback, shared by every attached EventNotifier. Live for the
-	// JVM lifetime so the function pointers stay valid; dispatch is keyed off the `state` pointer,
-	// which carries a registry id rather than real memory (same trick as Logger/MergeOperator.Custom).
-	private static final MemorySegment FLUSH_BEGIN_STUB = NativeLibrary.upcall(
-		"flushBeginDispatch", DB_SCOPED_INFO_DESC
-	);
-	private static final MemorySegment FLUSH_COMPLETED_STUB = NativeLibrary.upcall(
-		"flushCompletedDispatch", DB_SCOPED_INFO_DESC
-	);
-	private static final MemorySegment COMPACTION_BEGIN_STUB = NativeLibrary.upcall(
-		"compactionBeginDispatch", DB_SCOPED_INFO_DESC
-	);
-	private static final MemorySegment COMPACTION_COMPLETED_STUB = NativeLibrary.upcall(
-		"compactionCompletedDispatch", DB_SCOPED_INFO_DESC
-	);
-	// RocksDB's C struct calls on_subcompaction_begin/on_subcompaction_completed unconditionally
-	// (db/c.cc has no null check), so both slots still need a valid function pointer even though
-	// EventNotifier does not expose subcompaction callbacks; one shared no-op stub covers both.
-	private static final MemorySegment SUBCOMPACTION_NOOP_STUB = NativeLibrary.upcall(
-		"subcompactionNoopDispatch", INFO_ONLY_DESC
-	);
-	private static final MemorySegment EXTERNAL_FILE_INGESTED_STUB = NativeLibrary.upcall(
-		"externalFileIngestedDispatch", DB_SCOPED_INFO_DESC
-	);
-	private static final MemorySegment BACKGROUND_ERROR_STUB = NativeLibrary.upcall(
-		"backgroundErrorDispatch", BACKGROUND_ERROR_DESC
-	);
-	private static final MemorySegment STALL_CONDITIONS_CHANGED_STUB = NativeLibrary.upcall(
-		"stallConditionsChangedDispatch", INFO_ONLY_DESC
-	);
-	private static final MemorySegment MEMTABLE_SEALED_STUB = NativeLibrary.upcall(
-		"memTableSealedDispatch", INFO_ONLY_DESC
-	);
-	private static final MemorySegment DESTRUCTOR_STUB = NativeLibrary.upcall(
-		"destructorDispatch", DESTRUCTOR_DESC
-	);
+    // One global upcall stub per callback, shared by every attached EventNotifier. Live for the
+    // JVM lifetime so the function pointers stay valid; dispatch is keyed off the `state` pointer,
+    // which carries a registry id rather than real memory (same trick as Logger/MergeOperator.Custom).
+    private static final MemorySegment FLUSH_BEGIN_STUB = NativeLibrary.upcall(
+        "flushBeginDispatch", DB_SCOPED_INFO_DESC
+    );
+    private static final MemorySegment FLUSH_COMPLETED_STUB = NativeLibrary.upcall(
+        "flushCompletedDispatch", DB_SCOPED_INFO_DESC
+    );
+    private static final MemorySegment COMPACTION_BEGIN_STUB = NativeLibrary.upcall(
+        "compactionBeginDispatch", DB_SCOPED_INFO_DESC
+    );
+    private static final MemorySegment COMPACTION_COMPLETED_STUB = NativeLibrary.upcall(
+        "compactionCompletedDispatch", DB_SCOPED_INFO_DESC
+    );
+    // RocksDB's C struct calls on_subcompaction_begin/on_subcompaction_completed unconditionally
+    // (db/c.cc has no null check), so both slots still need a valid function pointer even though
+    // EventNotifier does not expose subcompaction callbacks; one shared no-op stub covers both.
+    private static final MemorySegment SUBCOMPACTION_NOOP_STUB = NativeLibrary.upcall(
+        "subcompactionNoopDispatch", INFO_ONLY_DESC
+    );
+    private static final MemorySegment EXTERNAL_FILE_INGESTED_STUB = NativeLibrary.upcall(
+        "externalFileIngestedDispatch", DB_SCOPED_INFO_DESC
+    );
+    private static final MemorySegment BACKGROUND_ERROR_STUB = NativeLibrary.upcall(
+        "backgroundErrorDispatch", BACKGROUND_ERROR_DESC
+    );
+    private static final MemorySegment STALL_CONDITIONS_CHANGED_STUB = NativeLibrary.upcall(
+        "stallConditionsChangedDispatch", INFO_ONLY_DESC
+    );
+    private static final MemorySegment MEMTABLE_SEALED_STUB = NativeLibrary.upcall(
+        "memTableSealedDispatch", INFO_ONLY_DESC
+    );
+    private static final MemorySegment DESTRUCTOR_STUB = NativeLibrary.upcall(
+        "destructorDispatch", DESTRUCTOR_DESC
+    );
 
-	private static final UpcallRegistry<EventNotifier> REGISTRY = new UpcallRegistry<>();
-	private static final System.Logger LOG = System.getLogger(EventNotifierBridge.class.getName());
+    private static final UpcallRegistry<EventNotifier> REGISTRY = new UpcallRegistry<>();
+    private static final System.Logger LOG = System.getLogger(EventNotifierBridge.class.getName());
 
-	/// Creates a native `rocksdb_eventlistener_t*` dispatching to `notifier` and attaches it to
-	/// `optionsPtr`, transferring ownership to RocksDB in the same step.
-	///
-	/// @param optionsPtr the `rocksdb_options_t*` to attach the listener to
-	/// @param notifier   the Java callback to dispatch every event to
-	static void attach(MemorySegment optionsPtr, EventNotifier notifier) {
-		BackgroundUpcallThreads.installShutdownDrain();
-		MemorySegment statePtr = REGISTRY.register(notifier);
-		try {
-			MemorySegment listenerPtr = (MemorySegment) MH_EVENTLISTENER_CREATE.invokeExact(
-					statePtr, DESTRUCTOR_STUB, FLUSH_BEGIN_STUB, FLUSH_COMPLETED_STUB,
-					COMPACTION_BEGIN_STUB, COMPACTION_COMPLETED_STUB,
-					SUBCOMPACTION_NOOP_STUB, SUBCOMPACTION_NOOP_STUB,
-					EXTERNAL_FILE_INGESTED_STUB, BACKGROUND_ERROR_STUB,
-					STALL_CONDITIONS_CHANGED_STUB, MEMTABLE_SEALED_STUB);
-			MH_OPTIONS_ADD_EVENTLISTENER.invokeExact(optionsPtr, listenerPtr);
-		} catch (Throwable t) {
-			REGISTRY.unregister(statePtr);
-			throw NativeCalls.wrapInvokeFailure("EventNotifier attach failed", t);
-		}
-	}
+    /// Creates a native `rocksdb_eventlistener_t*` dispatching to `notifier` and attaches it to
+    /// `optionsPtr`, transferring ownership to RocksDB in the same step.
+    ///
+    /// @param optionsPtr the `rocksdb_options_t*` to attach the listener to
+    /// @param notifier   the Java callback to dispatch every event to
+    static void attach(MemorySegment optionsPtr, EventNotifier notifier) {
+        BackgroundUpcallThreads.installShutdownDrain();
+        MemorySegment statePtr = REGISTRY.register(notifier);
+        try {
+            MemorySegment listenerPtr = (MemorySegment) MH_EVENTLISTENER_CREATE.invokeExact(
+                    statePtr, DESTRUCTOR_STUB, FLUSH_BEGIN_STUB, FLUSH_COMPLETED_STUB,
+                    COMPACTION_BEGIN_STUB, COMPACTION_COMPLETED_STUB,
+                    SUBCOMPACTION_NOOP_STUB, SUBCOMPACTION_NOOP_STUB,
+                    EXTERNAL_FILE_INGESTED_STUB, BACKGROUND_ERROR_STUB,
+                    STALL_CONDITIONS_CHANGED_STUB, MEMTABLE_SEALED_STUB);
+            MH_OPTIONS_ADD_EVENTLISTENER.invokeExact(optionsPtr, listenerPtr);
+        } catch (Throwable t) {
+            REGISTRY.unregister(statePtr);
+            throw NativeCalls.wrapInvokeFailure("EventNotifier attach failed", t);
+        }
+    }
 
-	/// Called from [#FLUSH_BEGIN_STUB]. Must not throw.
-	@SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
-	private static void flushBeginDispatch(MemorySegment state, MemorySegment db, MemorySegment info) {
-		dispatchView(state, info, FlushJobInfo::new, EventNotifier::onFlushBegin, "onFlushBegin");
-	}
+    /// Called from [#FLUSH_BEGIN_STUB]. Must not throw.
+    @SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
+    private static void flushBeginDispatch(MemorySegment state, MemorySegment db, MemorySegment info) {
+        dispatchView(state, info, FlushJobInfo::new, EventNotifier::onFlushBegin, "onFlushBegin");
+    }
 
-	/// Called from [#FLUSH_COMPLETED_STUB]. Must not throw.
-	@SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
-	private static void flushCompletedDispatch(MemorySegment state, MemorySegment db, MemorySegment info) {
-		dispatchView(state, info, FlushJobInfo::new, EventNotifier::onFlushCompleted, "onFlushCompleted");
-	}
+    /// Called from [#FLUSH_COMPLETED_STUB]. Must not throw.
+    @SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
+    private static void flushCompletedDispatch(MemorySegment state, MemorySegment db, MemorySegment info) {
+        dispatchView(state, info, FlushJobInfo::new, EventNotifier::onFlushCompleted, "onFlushCompleted");
+    }
 
-	/// Called from [#COMPACTION_BEGIN_STUB]. Must not throw.
-	@SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
-	private static void compactionBeginDispatch(MemorySegment state, MemorySegment db, MemorySegment info) {
-		dispatchView(state, info, CompactionJobInfo::new, EventNotifier::onCompactionBegin, "onCompactionBegin");
-	}
+    /// Called from [#COMPACTION_BEGIN_STUB]. Must not throw.
+    @SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
+    private static void compactionBeginDispatch(MemorySegment state, MemorySegment db, MemorySegment info) {
+        dispatchView(state, info, CompactionJobInfo::new, EventNotifier::onCompactionBegin, "onCompactionBegin");
+    }
 
-	/// Called from [#COMPACTION_COMPLETED_STUB]. Must not throw.
-	@SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
-	private static void compactionCompletedDispatch(MemorySegment state, MemorySegment db, MemorySegment info) {
-		dispatchView(state, info, CompactionJobInfo::new, EventNotifier::onCompactionCompleted, "onCompactionCompleted");
-	}
+    /// Called from [#COMPACTION_COMPLETED_STUB]. Must not throw.
+    @SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
+    private static void compactionCompletedDispatch(MemorySegment state, MemorySegment db, MemorySegment info) {
+        dispatchView(state, info, CompactionJobInfo::new, EventNotifier::onCompactionCompleted, "onCompactionCompleted");
+    }
 
-	/// Called from [#SUBCOMPACTION_NOOP_STUB]. Deliberately does nothing: subcompaction events are
-	/// not exposed on [EventNotifier]. Must not throw.
-	@SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
-	private static void subcompactionNoopDispatch(MemorySegment state, MemorySegment info) {
-		// intentionally empty: db/c.cc invokes this callback without a null check
-	}
+    /// Called from [#SUBCOMPACTION_NOOP_STUB]. Deliberately does nothing: subcompaction events are
+    /// not exposed on [EventNotifier]. Must not throw.
+    @SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
+    private static void subcompactionNoopDispatch(MemorySegment state, MemorySegment info) {
+        // intentionally empty: db/c.cc invokes this callback without a null check
+    }
 
-	/// Called from [#EXTERNAL_FILE_INGESTED_STUB]. Must not throw.
-	@SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
-	private static void externalFileIngestedDispatch(MemorySegment state, MemorySegment db, MemorySegment info) {
-		dispatchView(state, info, ExternalFileIngestionInfo::new, EventNotifier::onExternalFileIngested, "onExternalFileIngested");
-	}
+    /// Called from [#EXTERNAL_FILE_INGESTED_STUB]. Must not throw.
+    @SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
+    private static void externalFileIngestedDispatch(MemorySegment state, MemorySegment db, MemorySegment info) {
+        dispatchView(state, info, ExternalFileIngestionInfo::new, EventNotifier::onExternalFileIngested, "onExternalFileIngested");
+    }
 
-	/// Called from [#STALL_CONDITIONS_CHANGED_STUB]. Must not throw.
-	@SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
-	private static void stallConditionsChangedDispatch(MemorySegment state, MemorySegment info) {
-		dispatchView(state, info, WriteStallInfo::new, EventNotifier::onStallConditionsChanged, "onStallConditionsChanged");
-	}
+    /// Called from [#STALL_CONDITIONS_CHANGED_STUB]. Must not throw.
+    @SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
+    private static void stallConditionsChangedDispatch(MemorySegment state, MemorySegment info) {
+        dispatchView(state, info, WriteStallInfo::new, EventNotifier::onStallConditionsChanged, "onStallConditionsChanged");
+    }
 
-	/// Called from [#MEMTABLE_SEALED_STUB]. Must not throw.
-	@SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
-	private static void memTableSealedDispatch(MemorySegment state, MemorySegment info) {
-		dispatchView(state, info, MemTableInfo::new, EventNotifier::onMemTableSealed, "onMemTableSealed");
-	}
+    /// Called from [#MEMTABLE_SEALED_STUB]. Must not throw.
+    @SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
+    private static void memTableSealedDispatch(MemorySegment state, MemorySegment info) {
+        dispatchView(state, info, MemTableInfo::new, EventNotifier::onMemTableSealed, "onMemTableSealed");
+    }
 
-	/// Called from [#BACKGROUND_ERROR_STUB]. Must not throw.
-	@SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
-	private static void backgroundErrorDispatch(MemorySegment state, int reason, MemorySegment statusPtr) {
-		dispatch(state, n -> {
-			try (Arena arena = Arena.ofConfined()) {
-				MemorySegment err = NativeCalls.errHolder(arena);
-				try {
-					MH_STATUS_PTR_GET_ERROR.invokeExact(statusPtr, err);
-				} catch (Throwable t) {
-					throw new AssertionError(t);
-				}
-				RocksDBException error = null;
-				try {
-					NativeCalls.checkError(err);
-				} catch (RocksDBException e) {
-					error = e;
-				}
-				n.onBackgroundError(BackgroundErrorReason.fromValue(reason), error);
-			}
-		}, "onBackgroundError");
-	}
+    /// Called from [#BACKGROUND_ERROR_STUB]. Must not throw.
+    @SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
+    private static void backgroundErrorDispatch(MemorySegment state, int reason, MemorySegment statusPtr) {
+        dispatch(state, n -> {
+            try (Arena arena = Arena.ofConfined()) {
+                MemorySegment err = NativeCalls.errHolder(arena);
+                try {
+                    MH_STATUS_PTR_GET_ERROR.invokeExact(statusPtr, err);
+                } catch (Throwable t) {
+                    throw new AssertionError(t);
+                }
+                RocksDBException error = null;
+                try {
+                    NativeCalls.checkError(err);
+                } catch (RocksDBException e) {
+                    error = e;
+                }
+                n.onBackgroundError(BackgroundErrorReason.fromValue(reason), error);
+            }
+        }, "onBackgroundError");
+    }
 
-	/// Called from [#DESTRUCTOR_STUB] when RocksDB's internal `shared_ptr` refcount hits zero.
-	/// This is the only reliable unregistration point, since [#attach(MemorySegment, EventNotifier)]
-	/// transfers ownership immediately. Must not throw.
-	@SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
-	private static void destructorDispatch(MemorySegment state) {
-		REGISTRY.unregister(state);
-	}
+    /// Called from [#DESTRUCTOR_STUB] when RocksDB's internal `shared_ptr` refcount hits zero.
+    /// This is the only reliable unregistration point, since [#attach(MemorySegment, EventNotifier)]
+    /// transfers ownership immediately. Must not throw.
+    @SuppressWarnings("unused") // only reached by name, from NativeLibrary.upcall
+    private static void destructorDispatch(MemorySegment state) {
+        REGISTRY.unregister(state);
+    }
 
-	/// Dispatches an event whose payload is a view over a pointer RocksDB owns only for the duration of the
-	/// callback. The view is built over a segment tied to an arena closed right after the call, so a listener
-	/// that retains the view gets an [IllegalStateException] from its accessors instead of a native read of freed
-	/// memory (a read from another thread throws [WrongThreadException]). A confined arena, because closing a
-	/// shared one fails while another thread is inside a read, which would leave the view open.
-	private static <V> void dispatchView(MemorySegment state, MemorySegment info, Function<MemorySegment, V> view,
-			BiConsumer<EventNotifier, V> call, String method) {
-		dispatch(state, n -> {
-			try (Arena arena = Arena.ofConfined()) {
-				call.accept(n, view.apply(info.reinterpret(arena, null)));
-			}
-		}, method);
-	}
+    /// Dispatches an event whose payload is a view over a pointer RocksDB owns only for the duration of the
+    /// callback. The view is built over a segment tied to an arena closed right after the call, so a listener
+    /// that retains the view gets an [IllegalStateException] from its accessors instead of a native read of freed
+    /// memory (a read from another thread throws [WrongThreadException]). A confined arena, because closing a
+    /// shared one fails while another thread is inside a read, which would leave the view open.
+    private static <V> void dispatchView(MemorySegment state, MemorySegment info, Function<MemorySegment, V> view,
+            BiConsumer<EventNotifier, V> call, String method) {
+        dispatch(state, n -> {
+            try (Arena arena = Arena.ofConfined()) {
+                call.accept(n, view.apply(info.reinterpret(arena, null)));
+            }
+        }, method);
+    }
 
-	private static void dispatch(MemorySegment state, Consumer<EventNotifier> call, String method) {
-		BackgroundUpcallThreads.track();
-		try {
-			EventNotifier notifier = REGISTRY.get(state);
-			if (notifier != null) {
-				call.accept(notifier);
-			}
-		} catch (Throwable t) {
-			// exceptions must not escape into native code, but they must be shown to the user somehow
-			LOG.log(System.Logger.Level.ERROR, method + " callback failed", t);
-		}
-	}
+    private static void dispatch(MemorySegment state, Consumer<EventNotifier> call, String method) {
+        BackgroundUpcallThreads.track();
+        try {
+            EventNotifier notifier = REGISTRY.get(state);
+            if (notifier != null) {
+                call.accept(notifier);
+            }
+        } catch (Throwable t) {
+            // exceptions must not escape into native code, but they must be shown to the user somehow
+            LOG.log(System.Logger.Level.ERROR, method + " callback failed", t);
+        }
+    }
 }

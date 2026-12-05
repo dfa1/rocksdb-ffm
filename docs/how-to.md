@@ -59,24 +59,24 @@ byte[] value = db.get("k".getBytes());
 ByteBuffer key = ByteBuffer.allocateDirect(64);
 ByteBuffer dst = ByteBuffer.allocateDirect(1024);
 switch (db.get(key, dst)) {
-	case CopyResult.Copied() -> dst.flip();
-	case CopyResult.NotEnoughCapacity(long required) -> retryWith(required);
-	case CopyResult.NotFound() -> handleMiss();
+    case CopyResult.Copied() -> dst.flip();
+    case CopyResult.NotEnoughCapacity(long required) -> retryWith(required);
+    case CopyResult.NotFound() -> handleMiss();
 }
 
 // MemorySegment — you own the arena, so you own the lifetime. Still one copy,
 // into your own destination segment.
 try (Arena arena = Arena.ofConfined()) {
-	MemorySegment k = arena.allocateFrom("k");
-	MemorySegment v = arena.allocate(1024);
-	CopyResult result = db.get(k, v);
+    MemorySegment k = arena.allocateFrom("k");
+    MemorySegment v = arena.allocate(1024);
+    CopyResult result = db.get(k, v);
 }
 
 // Mapper — fastest: no destination buffer at all. fn gets a read-only view
 // straight into RocksDB's own pinned memory; nothing is copied.
 try (Arena arena = Arena.ofConfined()) {
-	MemorySegment k = arena.allocateFrom("k");
-	Integer len = db.get(k, value -> (int) value.byteSize());
+    MemorySegment k = arena.allocateFrom("k");
+    Integer len = db.get(k, value -> (int) value.byteSize());
 }
 ```
 
@@ -106,7 +106,7 @@ calls, reusing its bookkeeping arrays across every call instead of allocating fr
 
 ```java
 try (var batch = ReadBatch.create(db, 100)) {
-	List<byte[]> values = batch.get(keys); // one entry per key, null where not found
+    List<byte[]> values = batch.get(keys); // one entry per key, null where not found
 }
 ```
 
@@ -115,7 +115,7 @@ batch:
 
 ```java
 try (var batch = ReadBatch.create(db, cf, 100)) {
-	List<byte[]> values = batch.get(keys);
+    List<byte[]> values = batch.get(keys);
 }
 ```
 
@@ -146,7 +146,7 @@ rather than at runtime:
 
 ```java
 try (var db = RocksDB.openReadOnly(dbPath)) {
-	byte[] value = db.get("k".getBytes());
+    byte[] value = db.get("k".getBytes());
 }
 ```
 
@@ -155,7 +155,7 @@ Pass `errorIfWalFileExists = true` to refuse opening when the primary left an un
 ```java
 try (var options = Options.newOptions();
      var db = RocksDB.openReadOnly(dbPath, options, true)) {
-	// ...
+    // ...
 }
 ```
 
@@ -167,8 +167,8 @@ Create a column family on an open database:
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openReadWrite(dbPath, opts);
      var accounts = db.createColumnFamily(ColumnFamilyDescriptor.of(ColumnFamilyName.of("accounts")))) {
-	db.put(accounts, "alice".getBytes(), "100".getBytes());
-	byte[] balance = db.get(accounts, "alice".getBytes());
+    db.put(accounts, "alice".getBytes(), "100".getBytes());
+    byte[] balance = db.get(accounts, "alice".getBytes());
 }
 ```
 
@@ -179,10 +179,10 @@ name; there is nothing to close:
 ```java
 try (var options = Options.newOptions();
      var db = RocksDB.openReadWrite(dbPath, options,
-		     List.of(ColumnFamilyDescriptor.of(ColumnFamilyName.DEFAULT),
-				     ColumnFamilyDescriptor.of(ColumnFamilyName.of("accounts"))))) {
-	var accounts = db.getColumnFamily(ColumnFamilyName.of("accounts"));
-	db.put(accounts, "bob".getBytes(), "200".getBytes());
+             List.of(ColumnFamilyDescriptor.of(ColumnFamilyName.DEFAULT),
+                     ColumnFamilyDescriptor.of(ColumnFamilyName.of("accounts"))))) {
+    var accounts = db.getColumnFamily(ColumnFamilyName.of("accounts"));
+    db.put(accounts, "bob".getBytes(), "200".getBytes());
 }
 ```
 
@@ -192,7 +192,7 @@ Not sure what exists on disk? Ask first:
 
 ```java
 try (var options = Options.newOptions()) {
-	List<ColumnFamilyName> names = RocksDB.listColumnFamilies(dbPath, options);
+    List<ColumnFamilyName> names = RocksDB.listColumnFamilies(dbPath, options);
 }
 ```
 
@@ -217,7 +217,7 @@ reopen with them:
 ```java
 try (var loaded = RocksDB.loadLatestOptions(dbPath, false);
      var db = RocksDB.openReadWrite(dbPath, loaded.dbOptions(), loaded.columnFamilies())) {
-	// ...
+    // ...
 }
 ```
 
@@ -230,7 +230,7 @@ To tweak a few settings from a string, apply overrides on top of existing option
 ```java
 try (var base = Options.newOptions();
      var tuned = base.withOverrides("write_buffer_size=67108864;max_background_jobs=4")) {
-	// base is unchanged
+    // base is unchanged
 }
 ```
 
@@ -241,17 +241,17 @@ A snapshot pins a sequence number; reads through it ignore everything written af
 ```java
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openReadWrite(dbPath, opts)) {
-	db.put("k".getBytes(), "before".getBytes());
+    db.put("k".getBytes(), "before".getBytes());
 
-	try (var snapshot = db.getSnapshot();
-	     var readOptions = ReadOptions.newReadOptions().setSnapshot(snapshot)) {
-		db.put("k".getBytes(), "after".getBytes());
+    try (var snapshot = db.getSnapshot();
+         var readOptions = ReadOptions.newReadOptions().setSnapshot(snapshot)) {
+        db.put("k".getBytes(), "after".getBytes());
 
-		byte[] pinned = db.get(readOptions, "k".getBytes());   // "before"
-		try (var it = db.newIterator(readOptions)) {           // also sees "before"
-			for (it.seekToFirst(); it.isValid(); it.next()) { /* ... */ }
-		}
-	}
+        byte[] pinned = db.get(readOptions, "k".getBytes());   // "before"
+        try (var it = db.newIterator(readOptions)) {           // also sees "before"
+            for (it.seekToFirst(); it.isValid(); it.next()) { /* ... */ }
+        }
+    }
 }
 ```
 
@@ -267,10 +267,10 @@ once it reaches the bound, so the loop needs no comparison of its own:
 ```java
 try (var readOptions = ReadOptions.newReadOptions().setIterateUpperBound("user:5".getBytes());
      var it = db.newIterator(readOptions)) {
-	for (it.seek("user:1".getBytes()); it.isValid(); it.next()) {
-		process(it.key(), it.value());   // user:1 … user:4
-	}
-	it.checkError();
+    for (it.seek("user:1".getBytes()); it.isValid(); it.next()) {
+        process(it.key(), it.value());   // user:1 … user:4
+    }
+    it.checkError();
 }
 ```
 
@@ -344,9 +344,9 @@ It also works inside a batch and per column family:
 
 ```java
 try (var batch = WriteBatch.create()) {
-	batch.deleteRange("user:1".getBytes(), "user:5".getBytes());
-	batch.put("user:9".getBytes(), "zoe".getBytes());
-	db.write(batch);
+    batch.deleteRange("user:1".getBytes(), "user:5".getBytes());
+    batch.put("user:9".getBytes(), "zoe".getBytes());
+    db.write(batch);
 }
 ```
 
@@ -366,21 +366,21 @@ try (var opts = Options.newOptions().setCreateIfMissing(true)
             .setMergeOperator(MergeOperator.uint64Add());
      var db = RocksDB.openReadWrite(dbPath, opts)) {
 
-	db.merge("page-views".getBytes(), encodeUint64(1));
-	db.merge("page-views".getBytes(), encodeUint64(1));
-	db.merge("page-views".getBytes(), encodeUint64(3));
+    db.merge("page-views".getBytes(), encodeUint64(1));
+    db.merge("page-views".getBytes(), encodeUint64(1));
+    db.merge("page-views".getBytes(), encodeUint64(3));
 
-	long total = decodeUint64(db.get("page-views".getBytes()));   // 5, no read-modify-write
+    long total = decodeUint64(db.get("page-views".getBytes()));   // 5, no read-modify-write
 }
 ```
 
 ```java
 static byte[] encodeUint64(long value) {
-	return ByteBuffer.allocate(Long.BYTES).order(ByteOrder.LITTLE_ENDIAN).putLong(value).array();
+    return ByteBuffer.allocate(Long.BYTES).order(ByteOrder.LITTLE_ENDIAN).putLong(value).array();
 }
 
 static long decodeUint64(byte[] bytes) {
-	return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getLong();
+    return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getLong();
 }
 ```
 
@@ -391,28 +391,28 @@ views (`existingValue` is `null` for a new key) that are only valid during the c
 
 ```java
 MergeOperator.FullMergeFn keepMax = (key, existingValue, operands) -> {
-	long max = existingValue == null ? Long.MIN_VALUE : parseLong(existingValue);
-	for (MemorySegment operand : operands) {
-		max = Math.max(max, parseLong(operand));
-	}
-	return Long.toString(max).getBytes();
+    long max = existingValue == null ? Long.MIN_VALUE : parseLong(existingValue);
+    for (MemorySegment operand : operands) {
+        max = Math.max(max, parseLong(operand));
+    }
+    return Long.toString(max).getBytes();
 };
 
 try (var opts = Options.newOptions().setCreateIfMissing(true)
             .setMergeOperator(MergeOperator.custom("numeric-max", keepMax));
      var db = RocksDB.openReadWrite(dbPath, opts)) {
 
-	db.merge("high-score".getBytes(), "17".getBytes());
-	db.merge("high-score".getBytes(), "42".getBytes());
-	db.merge("high-score".getBytes(), "9".getBytes());
+    db.merge("high-score".getBytes(), "17".getBytes());
+    db.merge("high-score".getBytes(), "42".getBytes());
+    db.merge("high-score".getBytes(), "9".getBytes());
 
-	byte[] best = db.get("high-score".getBytes());   // "42"
+    byte[] best = db.get("high-score".getBytes());   // "42"
 }
 ```
 
 ```java
 static long parseLong(MemorySegment segment) {
-	return Long.parseLong(new String(segment.toArray(ValueLayout.JAVA_BYTE)));
+    return Long.parseLong(new String(segment.toArray(ValueLayout.JAVA_BYTE)));
 }
 ```
 
@@ -431,9 +431,9 @@ try (var options = Options.newOptions().setCreateIfMissing(true);
      var writeOptions = WriteOptions.newWriteOptions();
      var txn = db.beginTransaction(writeOptions)) {
 
-	txn.put("a".getBytes(), "1".getBytes());
-	txn.put("b".getBytes(), "2".getBytes());
-	txn.commit();     // or txn.rollback()
+    txn.put("a".getBytes(), "1".getBytes());
+    txn.put("b".getBytes(), "2".getBytes());
+    txn.commit();     // or txn.rollback()
 }
 ```
 
@@ -442,9 +442,9 @@ the rest of the transaction, use `getForUpdate` — `exclusive = true` takes a w
 
 ```java
 try (var readOptions = ReadOptions.newReadOptions()) {
-	byte[] current = txn.getForUpdate(readOptions, "counter".getBytes(), true);
-	txn.put("counter".getBytes(), increment(current));
-	txn.commit();
+    byte[] current = txn.getForUpdate(readOptions, "counter".getBytes(), true);
+    txn.put("counter".getBytes(), increment(current));
+    txn.commit();
 }
 ```
 
@@ -469,12 +469,12 @@ try (var options = Options.newOptions().setCreateIfMissing(true);
      var writeOptions = WriteOptions.newWriteOptions();
      var txn = db.beginTransaction(writeOptions)) {
 
-	txn.put("k".getBytes(), "v".getBytes());
-	try {
-		txn.commit();
-	} catch (RocksDBException e) {
-		// another writer touched the same key — retry the whole transaction
-	}
+    txn.put("k".getBytes(), "v".getBytes());
+    try {
+        txn.commit();
+    } catch (RocksDBException e) {
+        // another writer touched the same key — retry the whole transaction
+    }
 }
 ```
 
@@ -485,7 +485,7 @@ try (var options = Options.newOptions().setCreateIfMissing(true);
 ```java
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openTtl(dbPath, opts, Duration.ofHours(24))) {
-	db.put("session:1".getBytes(), "...".getBytes());
+    db.put("session:1".getBytes(), "...".getBytes());
 }
 ```
 
@@ -500,13 +500,13 @@ expires its keys, and `getTtl()` is empty for this open:
 
 ```java
 var families = List.of(
-		ColumnFamilyDescriptor.of(ColumnFamilyName.DEFAULT).withTtl(Duration.ofHours(1)),
-		ColumnFamilyDescriptor.of(ColumnFamilyName.of("sessions")).withTtl(Duration.ofHours(24)));
+        ColumnFamilyDescriptor.of(ColumnFamilyName.DEFAULT).withTtl(Duration.ofHours(1)),
+        ColumnFamilyDescriptor.of(ColumnFamilyName.of("sessions")).withTtl(Duration.ofHours(24)));
 
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openTtl(dbPath, opts, families)) {
-	// default expires after 1 hour, sessions after 24 hours
-	db.createColumnFamily(ColumnFamilyDescriptor.of(ColumnFamilyName.of("cache")).withTtl(Duration.ofMinutes(10)));
+    // default expires after 1 hour, sessions after 24 hours
+    db.createColumnFamily(ColumnFamilyDescriptor.of(ColumnFamilyName.of("cache")).withTtl(Duration.ofMinutes(10)));
 }
 ```
 
@@ -523,11 +523,11 @@ filesystem.
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openReadWrite(dbPath, opts);
      var checkpoint = Checkpoint.newCheckpoint(db)) {
-	checkpoint.exportTo(checkpointDir);   // directory must not already exist
+    checkpoint.exportTo(checkpointDir);   // directory must not already exist
 }
 
 try (var copy = RocksDB.openReadOnly(checkpointDir)) {
-	byte[] value = copy.get("k".getBytes());
+    byte[] value = copy.get("k".getBytes());
 }
 ```
 
@@ -545,15 +545,15 @@ try (var options = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openReadWrite(dbPath, options);
      var engine = BackupEngine.open(backupDir, options)) {
 
-	db.put("k".getBytes(), "v".getBytes());
-	engine.createNewBackup(db, true);      // true = flush the memtable first
+    db.put("k".getBytes(), "v".getBytes());
+    engine.createNewBackup(db, true);      // true = flush the memtable first
 
-	for (BackupInfo info : engine.getBackupInfo()) {
-		System.out.println(info.backupId() + " " + info.size() + " " + info.numberOfFiles());
-	}
+    for (BackupInfo info : engine.getBackupInfo()) {
+        System.out.println(info.backupId() + " " + info.size() + " " + info.numberOfFiles());
+    }
 
-	engine.purgeOldBackups(3);             // keep the 3 newest
-	engine.verifyBackup(BackupId.of(1));   // throws if corrupt
+    engine.purgeOldBackups(3);             // keep the 3 newest
+    engine.verifyBackup(BackupId.of(1));   // throws if corrupt
 }
 ```
 
@@ -563,8 +563,8 @@ Restoring writes into an empty directory:
 try (var options = Options.newOptions();
      var engine = BackupEngine.open(backupDir, options);
      var restoreOptions = RestoreOptions.create()) {
-	engine.restoreDbFromLatestBackup(restoreDir, restoreOptions);
-	// or engine.restoreDbFromBackup(BackupId.of(2), restoreDir, restoreOptions);
+    engine.restoreDbFromLatestBackup(restoreDir, restoreOptions);
+    // or engine.restoreDbFromBackup(BackupId.of(2), restoreDir, restoreOptions);
 }
 ```
 
@@ -581,16 +581,16 @@ added in **sorted order**.
 ```java
 try (var options = Options.newOptions().setCreateIfMissing(true);
      var writer = SstFileWriter.newSstFileWriter(options)) {
-	writer.open(sstPath);
-	writer.put("aaa".getBytes(), "v1".getBytes());
-	writer.put("bbb".getBytes(), "v2".getBytes());
-	writer.finish();
+    writer.open(sstPath);
+    writer.put("aaa".getBytes(), "v1".getBytes());
+    writer.put("bbb".getBytes(), "v2".getBytes());
+    writer.finish();
 }
 
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openReadWrite(dbPath, opts)) {
-	db.ingestExternalFile(sstPath);
-	// or db.ingestExternalFile(List.of(sst1, sst2));
+    db.ingestExternalFile(sstPath);
+    // or db.ingestExternalFile(List.of(sst1, sst2));
 }
 ```
 
@@ -605,19 +605,19 @@ sequence number.
 ```java
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openReadWrite(dbPath, opts)) {
-	SequenceNumber from = db.getLatestSequenceNumber();
+    SequenceNumber from = db.getLatestSequenceNumber();
 
-	db.put("a".getBytes(), "1".getBytes());
-	db.put("b".getBytes(), "2".getBytes());
+    db.put("a".getBytes(), "1".getBytes());
+    db.put("b".getBytes(), "2".getBytes());
 
-	try (WalIterator it = db.getUpdatesSince(from)) {
-		for (; it.isValid(); it.next()) {
-			try (WalBatchResult batch = it.getBatch()) {
-				System.out.println(batch.sequenceNumber() + ": " + batch.writeBatch().count());
-			}
-		}
-		it.checkStatus();
-	}
+    try (WalIterator it = db.getUpdatesSince(from)) {
+        for (; it.isValid(); it.next()) {
+            try (WalBatchResult batch = it.getBatch()) {
+                System.out.println(batch.sequenceNumber() + ": " + batch.writeBatch().count());
+            }
+        }
+        it.checkStatus();
+    }
 }
 ```
 
@@ -635,17 +635,17 @@ rollout, without a full A/B deployment.
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openReadWrite(dbPath, opts);
      var traceOptions = TraceOptions.newTraceOptions().setSamplingFrequency(1)) {
-	db.startTrace(tracePath, traceOptions);
-	// ... production workload runs while the trace is captured ...
-	db.endTrace();
+    db.startTrace(tracePath, traceOptions);
+    // ... production workload runs while the trace is captured ...
+    db.endTrace();
 }
 
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var candidate = RocksDB.openReadWrite(candidatePath, opts);
      var replayer = Replayer.create(candidate, tracePath);
      var replayOptions = ReplayOptions.newReplayOptions().setNumThreads(4)) {
-	replayer.prepare();
-	replayer.replay(replayOptions);
+    replayer.prepare();
+    replayer.replay(replayOptions);
 }
 ```
 
@@ -666,20 +666,20 @@ cache rather than replaying application traffic:
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openReadWrite(dbPath, opts);
      var traceOptions = TraceOptions.newTraceOptions()) {
-	// Every file read/write/open/close/etc.
-	db.startIoTrace(ioTracePath, traceOptions);
-	// ... workload runs ...
-	db.endIoTrace();
+    // Every file read/write/open/close/etc.
+    db.startIoTrace(ioTracePath, traceOptions);
+    // ... workload runs ...
+    db.endIoTrace();
 }
 
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openReadWrite(dbPath, opts);
      var traceOptions = BlockCacheTraceOptions.newBlockCacheTraceOptions().setSamplingFrequency(1);
      var writerOptions = BlockCacheTraceWriterOptions.newBlockCacheTraceWriterOptions()) {
-	// Every block cache hit/miss, with block type and calling code path.
-	db.startBlockCacheTrace(blockCacheTracePath, traceOptions, writerOptions);
-	// ... workload runs ...
-	db.endBlockCacheTrace();
+    // Every block cache hit/miss, with block type and calling code path.
+    db.startBlockCacheTrace(blockCacheTracePath, traceOptions, writerOptions);
+    // ... workload runs ...
+    db.endBlockCacheTrace();
 }
 ```
 
@@ -697,8 +697,8 @@ A secondary opens the *same* directory as a running primary, read-only, and catc
 ```java
 try (var options = Options.newOptions();
      var secondary = RocksDB.openSecondary(primaryPath, secondaryPath, options)) {
-	secondary.tryCatchUpWithPrimary();
-	byte[] value = secondary.get("k".getBytes());
+    secondary.tryCatchUpWithPrimary();
+    byte[] value = secondary.get("k".getBytes());
 }
 ```
 
@@ -711,14 +711,14 @@ Blob storage keeps large values out of the LSM tree, so compaction moves keys in
 
 ```java
 try (var options = Options.newOptions()
-		.setCreateIfMissing(true)
-		.setEnableBlobFiles(true)
-		.setMinBlobSize(MemorySize.ofKB(4))
-		.setBlobFileSize(MemorySize.ofMB(256))
-		.setBlobCompressionType(CompressionType.ZSTD)
-		.setEnableBlobGc(true);
+        .setCreateIfMissing(true)
+        .setEnableBlobFiles(true)
+        .setMinBlobSize(MemorySize.ofKB(4))
+        .setBlobFileSize(MemorySize.ofMB(256))
+        .setBlobCompressionType(CompressionType.ZSTD)
+        .setEnableBlobGc(true);
      var db = RocksDB.openReadWrite(dbPath, options)) {
-	db.put("k".getBytes(), largeValue);
+    db.put("k".getBytes(), largeValue);
 }
 ```
 
@@ -730,15 +730,15 @@ Values below `minBlobSize` stay inline in the SST. Blob activity is visible thro
 ```java
 try (var cache = LRUCache.newLRUCache(MemorySize.ofMB(512));
      var tableConfig = BlockBasedTableOptions.newBlockBasedConfig()
-		     .setBlockCache(cache)
-		     .setBlockSize(MemorySize.ofKB(16))
-		     .setFilterPolicy(FilterPolicy.newBloom(10))
-		     .setCacheIndexAndFilterBlocks(true);
+             .setBlockCache(cache)
+             .setBlockSize(MemorySize.ofKB(16))
+             .setFilterPolicy(FilterPolicy.newBloom(10))
+             .setCacheIndexAndFilterBlocks(true);
      var options = Options.newOptions()
-		     .setCreateIfMissing(true)
-		     .setTableFormatConfig(tableConfig);
+             .setCreateIfMissing(true)
+             .setTableFormatConfig(tableConfig);
      var db = RocksDB.openReadWrite(dbPath, options)) {
-	// ...
+    // ...
 }
 ```
 
@@ -756,10 +756,10 @@ correct — a transferred object's `close()` is a no-op.
 ```java
 try (var rateLimiter = RateLimiter.create(MemorySize.ofMB(10));   // 10 MB/s
      var options = Options.newOptions()
-		     .setCreateIfMissing(true)
-		     .setRateLimiter(rateLimiter);
+             .setCreateIfMissing(true)
+             .setRateLimiter(rateLimiter);
      var db = RocksDB.openReadWrite(dbPath, options)) {
-	// ...
+    // ...
 }
 ```
 
@@ -771,16 +771,16 @@ try (var rateLimiter = RateLimiter.create(MemorySize.ofMB(10));   // 10 MB/s
 ```java
 try (var env = Env.defaultEnv();
      var sstFileManager = SstFileManager.create(env)
-		     .setMaxAllowedSpaceUsage(MemorySize.ofGB(10))
-		     .setDeleteRateBytesPerSecond(MemorySize.ofMB(64));
+             .setMaxAllowedSpaceUsage(MemorySize.ofGB(10))
+             .setDeleteRateBytesPerSecond(MemorySize.ofMB(64));
      var options = Options.newOptions()
-		     .setCreateIfMissing(true)
-		     .setSstFileManager(sstFileManager);
+             .setCreateIfMissing(true)
+             .setSstFileManager(sstFileManager);
      var db = RocksDB.openReadWrite(dbPath, options)) {
 
-	if (sstFileManager.isMaxAllowedSpaceReached()) {
-		// writes are now failing with RocksDBException
-	}
+    if (sstFileManager.isMaxAllowedSpaceReached()) {
+        // writes are now failing with RocksDBException
+    }
 }
 ```
 
@@ -794,12 +794,12 @@ directory.
 
 ```java
 try (var options = Options.newOptions()
-		.setCreateIfMissing(true)
-		.setDbPaths(List.of(
-				DbPath.of(Path.of("/mnt/nvme/db"), MemorySize.ofGB(100)),
-				DbPath.of(Path.of("/mnt/hdd/db"), MemorySize.ofGB(2000))));
+        .setCreateIfMissing(true)
+        .setDbPaths(List.of(
+                DbPath.of(Path.of("/mnt/nvme/db"), MemorySize.ofGB(100)),
+                DbPath.of(Path.of("/mnt/hdd/db"), MemorySize.ofGB(2000))));
      var db = RocksDB.openReadWrite(dbPath, options)) {
-	// ...
+    // ...
 }
 ```
 
@@ -820,17 +820,17 @@ Statistics are opt-in on `Options` and survive for the life of the database:
 
 ```java
 try (var options = Options.newOptions()
-		.setCreateIfMissing(true)
-		.enableStatistics()
-		.setStatisticsLevel(StatsLevel.ALL);
+        .setCreateIfMissing(true)
+        .enableStatistics()
+        .setStatisticsLevel(StatsLevel.ALL);
      var db = RocksDB.openReadWrite(dbPath, options);
      var histogram = StatisticsHistogramData.newStatisticsHistogramData()) {
 
-	db.get("k".getBytes());
+    db.get("k".getBytes());
 
-	long hits = options.getTickerCount(TickerType.BLOCK_CACHE_HIT);
-	options.getHistogramData(HistogramType.DB_GET, histogram);
-	System.out.println(histogram.getP99() + " µs at p99");
+    long hits = options.getTickerCount(TickerType.BLOCK_CACHE_HIT);
+    options.getHistogramData(HistogramType.DB_GET, histogram);
+    System.out.println(histogram.getP99() + " µs at p99");
 }
 ```
 
@@ -842,8 +842,8 @@ care about across the `Options` instances you kept open:
 
 ```java
 long totalHits = openDbOptions.stream()
-		.mapToLong(o -> o.getTickerCount(TickerType.BLOCK_CACHE_HIT))
-		.sum();
+        .mapToLong(o -> o.getTickerCount(TickerType.BLOCK_CACHE_HIT))
+        .sum();
 ```
 
 ## Inspect a database with ldb and sst_dump
@@ -871,7 +871,7 @@ import io.github.dfa1.rocksdbffm.sstdump.SstDumpCommand;
 
 NativeTool.Result result = LdbTool.checkConsistency(dbPath);
 if (!result.isSuccess()) {
-	System.out.println(result.stdout()); // ldb's own diagnostic output
+    System.out.println(result.stdout()); // ldb's own diagnostic output
 }
 
 LdbTool.manifestDump(dbPath, /* verbose */ true);
@@ -880,9 +880,9 @@ LdbTool.manifestDump(dbPath, /* verbose */ true);
 LdbTool.run(dbPath, "list_file_range_deletes", "--max_keys=100");
 
 SstDumpTool.request(sstFilePath)
-		.command(SstDumpCommand.SCAN)
-		.outputHex()
-		.run();
+        .command(SstDumpCommand.SCAN)
+        .outputHex()
+        .run();
 ```
 
 A non-zero `NativeTool.Result.exitCode()` is a normal answer from the tool (e.g. "this database is
@@ -912,13 +912,13 @@ macOS/Linux binaries but otherwise work the same way, no extra setup required.
 ```java
 PerfContext.setPerfLevel(PerfLevel.ENABLE_COUNT);
 try (var perf = PerfContext.newPerfContext()) {     // resets the counters
-	db.get("k".getBytes());
+    db.get("k".getBytes());
 
-	long comparisons = perf.metric(PerfMetric.USER_KEY_COMPARISON_COUNT);
-	long cacheHits = perf.metric(PerfMetric.BLOCK_CACHE_HIT_COUNT);
-	System.out.println(perf.report(true));          // true = skip zero counters
+    long comparisons = perf.metric(PerfMetric.USER_KEY_COMPARISON_COUNT);
+    long cacheHits = perf.metric(PerfMetric.BLOCK_CACHE_HIT_COUNT);
+    System.out.println(perf.report(true));          // true = skip zero counters
 } finally {
-	PerfContext.setPerfLevel(PerfLevel.DISABLE);
+    PerfContext.setPerfLevel(PerfLevel.DISABLE);
 }
 ```
 
@@ -929,13 +929,13 @@ timing at a measurable cost — leave the level at `DISABLE` in production.
 
 ```java
 try (var logger = Logger.newCallbackLogger(LogLevel.INFO,
-		(level, message) -> slf4jLogger.info("[rocksdb {}] {}", level, message));
+        (level, message) -> slf4jLogger.info("[rocksdb {}] {}", level, message));
      var options = Options.newOptions()
-		     .setCreateIfMissing(true)
-		     .setInfoLog(logger)
-		     .setInfoLogLevel(LogLevel.INFO);
+             .setCreateIfMissing(true)
+             .setInfoLog(logger)
+             .setInfoLogLevel(LogLevel.INFO);
      var db = RocksDB.openReadWrite(dbPath, options)) {
-	// ...
+    // ...
 }
 ```
 
@@ -948,27 +948,27 @@ Implement only the `EventNotifier` methods you care about — all eight have no-
 
 ```java
 EventNotifier notifier = new EventNotifier() {
-	@Override
-	public void onFlushCompleted(FlushJobInfo info) {
-		metrics.flushCompleted(info.columnFamilyName(), info.flushReason());
-	}
+    @Override
+    public void onFlushCompleted(FlushJobInfo info) {
+        metrics.flushCompleted(info.columnFamilyName(), info.flushReason());
+    }
 
-	@Override
-	public void onCompactionCompleted(CompactionJobInfo info) {
-		metrics.compactionCompleted(info.outputLevel(), info.compactionReason());
-	}
+    @Override
+    public void onCompactionCompleted(CompactionJobInfo info) {
+        metrics.compactionCompleted(info.outputLevel(), info.compactionReason());
+    }
 
-	@Override
-	public void onStallConditionsChanged(WriteStallInfo info) {
-		metrics.writeStall(info.previous(), info.current());
-	}
+    @Override
+    public void onStallConditionsChanged(WriteStallInfo info) {
+        metrics.writeStall(info.previous(), info.current());
+    }
 };
 
 try (var options = Options.newOptions()
-		.setCreateIfMissing(true)
-		.addEventListener(notifier);
+        .setCreateIfMissing(true)
+        .addEventListener(notifier);
      var db = RocksDB.openReadWrite(dbPath, options)) {
-	// ...
+    // ...
 }
 ```
 
@@ -996,9 +996,9 @@ db.compactRange("a".getBytes(), "m".getBytes());               // a subrange
 db.suggestCompactRange("a".getBytes(), "m".getBytes());        // hint, returns immediately
 
 try (var compactOptions = CompactOptions.newCompactOptions()
-		.setChangeLevel(true)
-		.setTargetLevel(3)) {
-	db.compactRange(compactOptions, "a".getBytes(), "m".getBytes());
+        .setChangeLevel(true)
+        .setTargetLevel(3)) {
+    db.compactRange(compactOptions, "a".getBytes(), "m".getBytes());
 }
 ```
 
@@ -1007,9 +1007,9 @@ shutdown, for example:
 
 ```java
 try (var waitOptions = WaitForCompactOptions.create()
-		.setFlush(true)
-		.setTimeout(Duration.ofMinutes(5))) {
-	db.waitForCompact(waitOptions);
+        .setFlush(true)
+        .setTimeout(Duration.ofMinutes(5))) {
+    db.waitForCompact(waitOptions);
 }
 ```
 
@@ -1024,11 +1024,11 @@ data one prefix at a time and want that operation to touch as few files as possi
 ```java
 try (var partitioner = SstPartitionerFactory.newFixedPrefix(4);
      var options = Options.newOptions()
-		     .setCreateIfMissing(true)
-		     .setSstPartitionerFactory(partitioner);
+             .setCreateIfMissing(true)
+             .setSstPartitionerFactory(partitioner);
      var db = RocksDB.openReadWrite(dbPath, options)) {
-	// ... writes ...
-	db.compactRange();
+    // ... writes ...
+    db.compactRange();
 }
 ```
 
@@ -1048,8 +1048,8 @@ Two things about *when* it takes effect are easy to miss:
 
   ```java
   try (var compactOptions = CompactOptions.newCompactOptions()
-		     .setBottommostLevelCompaction(true)) {
-  	db.compactRange(compactOptions, null, null);
+             .setBottommostLevelCompaction(true)) {
+    db.compactRange(compactOptions, null, null);
   }
   ```
 

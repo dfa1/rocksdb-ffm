@@ -38,135 +38,135 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// error-code marshaling).
 class SmokeTest {
 
-	private static final String PLATFORM = System.getProperty("os.name") + "/" + System.getProperty("os.arch");
+    private static final String PLATFORM = System.getProperty("os.name") + "/" + System.getProperty("os.arch");
 
-	@Test
-	void byteArrayRoundTrip(@TempDir Path dir) {
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
-			db.put("key".getBytes(StandardCharsets.UTF_8), "value".getBytes(StandardCharsets.UTF_8));
+    @Test
+    void byteArrayRoundTrip(@TempDir Path dir) {
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
+            db.put("key".getBytes(StandardCharsets.UTF_8), "value".getBytes(StandardCharsets.UTF_8));
 
-			byte[] value = db.get("key".getBytes(StandardCharsets.UTF_8));
-			assertEquals("value", new String(value, StandardCharsets.UTF_8), "byte[] get() mismatch on " + PLATFORM);
+            byte[] value = db.get("key".getBytes(StandardCharsets.UTF_8));
+            assertEquals("value", new String(value, StandardCharsets.UTF_8), "byte[] get() mismatch on " + PLATFORM);
 
-			db.delete("key".getBytes(StandardCharsets.UTF_8));
-			assertNull(db.get("key".getBytes(StandardCharsets.UTF_8)), "key not removed on " + PLATFORM);
-		}
-	}
+            db.delete("key".getBytes(StandardCharsets.UTF_8));
+            assertNull(db.get("key".getBytes(StandardCharsets.UTF_8)), "key not removed on " + PLATFORM);
+        }
+    }
 
-	@Test
-	void byteBufferRoundTrip(@TempDir Path dir) {
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
-			ByteBuffer key = ByteBuffer.allocateDirect(3);
-			key.put("bbk".getBytes(StandardCharsets.UTF_8)).flip();
-			ByteBuffer value = ByteBuffer.allocateDirect(3);
-			value.put("bbv".getBytes(StandardCharsets.UTF_8)).flip();
+    @Test
+    void byteBufferRoundTrip(@TempDir Path dir) {
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
+            ByteBuffer key = ByteBuffer.allocateDirect(3);
+            key.put("bbk".getBytes(StandardCharsets.UTF_8)).flip();
+            ByteBuffer value = ByteBuffer.allocateDirect(3);
+            value.put("bbv".getBytes(StandardCharsets.UTF_8)).flip();
 
-			db.put(key, value);
+            db.put(key, value);
 
-			ByteBuffer out = ByteBuffer.allocateDirect(3);
-			var result = db.get(key.duplicate(), out);
-			assertTrue(result instanceof io.github.dfa1.rocksdbffm.CopyResult.Copied,
-					"ByteBuffer get() should copy the value on " + PLATFORM);
-			out.flip();
-			byte[] read = new byte[out.remaining()];
-			out.get(read);
-			assertEquals("bbv", new String(read, StandardCharsets.UTF_8),
-					"ByteBuffer get() mismatch on " + PLATFORM);
-		}
-	}
+            ByteBuffer out = ByteBuffer.allocateDirect(3);
+            var result = db.get(key.duplicate(), out);
+            assertTrue(result instanceof io.github.dfa1.rocksdbffm.CopyResult.Copied,
+                    "ByteBuffer get() should copy the value on " + PLATFORM);
+            out.flip();
+            byte[] read = new byte[out.remaining()];
+            out.get(read);
+            assertEquals("bbv", new String(read, StandardCharsets.UTF_8),
+                    "ByteBuffer get() mismatch on " + PLATFORM);
+        }
+    }
 
-	@Test
-	void zeroCopyMemorySegmentRoundTrip(@TempDir Path dir) {
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
-		     Arena arena = Arena.ofConfined()) {
-			MemorySegment key = toNative(arena, "msk".getBytes(StandardCharsets.UTF_8));
-			MemorySegment value = toNative(arena, "msv".getBytes(StandardCharsets.UTF_8));
+    @Test
+    void zeroCopyMemorySegmentRoundTrip(@TempDir Path dir) {
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
+             Arena arena = Arena.ofConfined()) {
+            MemorySegment key = toNative(arena, "msk".getBytes(StandardCharsets.UTF_8));
+            MemorySegment value = toNative(arena, "msv".getBytes(StandardCharsets.UTF_8));
 
-			db.put(key, value);
+            db.put(key, value);
 
-			MemorySegment out = arena.allocate(3);
-			var result = db.get(key, out);
-			assertTrue(result instanceof io.github.dfa1.rocksdbffm.CopyResult.Copied,
-					"MemorySegment get() should copy the value on " + PLATFORM);
-			assertEquals("msv", new String(toByteArray(out, 3), StandardCharsets.UTF_8),
-					"MemorySegment get() content mismatch on " + PLATFORM);
-		}
-	}
+            MemorySegment out = arena.allocate(3);
+            var result = db.get(key, out);
+            assertTrue(result instanceof io.github.dfa1.rocksdbffm.CopyResult.Copied,
+                    "MemorySegment get() should copy the value on " + PLATFORM);
+            assertEquals("msv", new String(toByteArray(out, 3), StandardCharsets.UTF_8),
+                    "MemorySegment get() content mismatch on " + PLATFORM);
+        }
+    }
 
-	@Test
-	void iteratorSeesAllPuts(@TempDir Path dir) {
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
-			for (int i = 0; i < 10; i++) {
-				db.put(("k" + i).getBytes(StandardCharsets.UTF_8), ("v" + i).getBytes(StandardCharsets.UTF_8));
-			}
+    @Test
+    void iteratorSeesAllPuts(@TempDir Path dir) {
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
+            for (int i = 0; i < 10; i++) {
+                db.put(("k" + i).getBytes(StandardCharsets.UTF_8), ("v" + i).getBytes(StandardCharsets.UTF_8));
+            }
 
-			int count = 0;
-			try (RocksIterator it = db.newIterator()) {
-				for (it.seekToFirst(); it.isValid(); it.next()) {
-					count++;
-				}
-			}
-			assertEquals(10, count, "iterator did not see all puts on " + PLATFORM);
-		}
-	}
+            int count = 0;
+            try (RocksIterator it = db.newIterator()) {
+                for (it.seekToFirst(); it.isValid(); it.next()) {
+                    count++;
+                }
+            }
+            assertEquals(10, count, "iterator did not see all puts on " + PLATFORM);
+        }
+    }
 
-	@Test
-	void snapshotIsolatesReads(@TempDir Path dir) {
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
-			db.put("k".getBytes(StandardCharsets.UTF_8), "v1".getBytes(StandardCharsets.UTF_8));
+    @Test
+    void snapshotIsolatesReads(@TempDir Path dir) {
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts)) {
+            db.put("k".getBytes(StandardCharsets.UTF_8), "v1".getBytes(StandardCharsets.UTF_8));
 
-			try (Snapshot snapshot = db.getSnapshot()) {
-				db.put("k".getBytes(StandardCharsets.UTF_8), "v2".getBytes(StandardCharsets.UTF_8));
+            try (Snapshot snapshot = db.getSnapshot()) {
+                db.put("k".getBytes(StandardCharsets.UTF_8), "v2".getBytes(StandardCharsets.UTF_8));
 
-				var readOptions = io.github.dfa1.rocksdbffm.ReadOptions.newReadOptions().setSnapshot(snapshot);
-				byte[] snapshotted = db.get(readOptions, "k".getBytes(StandardCharsets.UTF_8));
-				assertEquals("v1", new String(snapshotted, StandardCharsets.UTF_8),
-						"snapshot read saw a post-snapshot write on " + PLATFORM);
-			}
+                var readOptions = io.github.dfa1.rocksdbffm.ReadOptions.newReadOptions().setSnapshot(snapshot);
+                byte[] snapshotted = db.get(readOptions, "k".getBytes(StandardCharsets.UTF_8));
+                assertEquals("v1", new String(snapshotted, StandardCharsets.UTF_8),
+                        "snapshot read saw a post-snapshot write on " + PLATFORM);
+            }
 
-			assertEquals("v2", new String(db.get("k".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8),
-					"live read did not see the post-snapshot write on " + PLATFORM);
-		}
-	}
+            assertEquals("v2", new String(db.get("k".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8),
+                    "live read did not see the post-snapshot write on " + PLATFORM);
+        }
+    }
 
-	@Test
-	void writeBatchAppliesAtomically(@TempDir Path dir) {
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
-		     WriteBatch batch = WriteBatch.create()) {
-			batch.put("a".getBytes(StandardCharsets.UTF_8), "1".getBytes(StandardCharsets.UTF_8));
-			batch.put("b".getBytes(StandardCharsets.UTF_8), "2".getBytes(StandardCharsets.UTF_8));
+    @Test
+    void writeBatchAppliesAtomically(@TempDir Path dir) {
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
+             WriteBatch batch = WriteBatch.create()) {
+            batch.put("a".getBytes(StandardCharsets.UTF_8), "1".getBytes(StandardCharsets.UTF_8));
+            batch.put("b".getBytes(StandardCharsets.UTF_8), "2".getBytes(StandardCharsets.UTF_8));
 
-			db.write(batch);
+            db.write(batch);
 
-			assertEquals("1", new String(db.get("a".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8));
-			assertEquals("2", new String(db.get("b".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8));
-		}
-	}
+            assertEquals("1", new String(db.get("a".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8));
+            assertEquals("2", new String(db.get("b".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8));
+        }
+    }
 
-	@Test
-	void flushPersistsData(@TempDir Path dir) {
-		try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
-		     var flushOptions = io.github.dfa1.rocksdbffm.FlushOptions.newFlushOptions().setWait(true)) {
-			db.put("k".getBytes(StandardCharsets.UTF_8), "v".getBytes(StandardCharsets.UTF_8));
+    @Test
+    void flushPersistsData(@TempDir Path dir) {
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
+             var flushOptions = io.github.dfa1.rocksdbffm.FlushOptions.newFlushOptions().setWait(true)) {
+            db.put("k".getBytes(StandardCharsets.UTF_8), "v".getBytes(StandardCharsets.UTF_8));
 
-			db.flush(flushOptions);
+            db.flush(flushOptions);
 
-			assertTrue(java.nio.file.Files.list(dir).findAny().isPresent(),
-					"expected on-disk SST/manifest files after flush on " + PLATFORM);
-		} catch (java.io.IOException e) {
-			throw new AssertionError("failed to list db directory on " + PLATFORM, e);
-		}
-	}
+            assertTrue(java.nio.file.Files.list(dir).findAny().isPresent(),
+                    "expected on-disk SST/manifest files after flush on " + PLATFORM);
+        } catch (java.io.IOException e) {
+            throw new AssertionError("failed to list db directory on " + PLATFORM, e);
+        }
+    }
 
-	private static MemorySegment toNative(Arena arena, byte[] data) {
-		MemorySegment seg = arena.allocate(Math.max(data.length, 1));
-		MemorySegment.copy(data, 0, seg, JAVA_BYTE, 0, data.length);
-		return seg;
-	}
+    private static MemorySegment toNative(Arena arena, byte[] data) {
+        MemorySegment seg = arena.allocate(Math.max(data.length, 1));
+        MemorySegment.copy(data, 0, seg, JAVA_BYTE, 0, data.length);
+        return seg;
+    }
 
-	private static byte[] toByteArray(MemorySegment seg, long len) {
-		byte[] out = new byte[Math.toIntExact(len)];
-		MemorySegment.copy(seg, JAVA_BYTE, 0, out, 0, out.length);
-		return out;
-	}
+    private static byte[] toByteArray(MemorySegment seg, long len) {
+        byte[] out = new byte[Math.toIntExact(len)];
+        MemorySegment.copy(seg, JAVA_BYTE, 0, out, 0, out.length);
+        return out;
+    }
 }

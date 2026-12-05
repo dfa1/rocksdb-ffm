@@ -12,33 +12,33 @@ import java.util.Arrays;
 /// @param endKey   exclusive upper bound
 public record Range(byte[] startKey, byte[] endKey) {
 
-	/// Creates a range.
-	///
-	/// @param startKey inclusive lower bound
-	/// @param endKey   exclusive upper bound
-	/// @return a new [Range]
-	public static Range of(byte[] startKey, byte[] endKey) {
-		return new Range(startKey, endKey);
-	}
+    /// Creates a range.
+    ///
+    /// @param startKey inclusive lower bound
+    /// @param endKey   exclusive upper bound
+    /// @return a new [Range]
+    public static Range of(byte[] startKey, byte[] endKey) {
+        return new Range(startKey, endKey);
+    }
 
-	@Override
-	public boolean equals(Object o) {
-		if (this == o) {
-			return true;
-		}
-		if (!(o instanceof Range(byte[] otherStart, byte[] otherEnd))) {
-			return false;
-		}
-		return Arrays.equals(startKey, otherStart) && Arrays.equals(endKey, otherEnd);
-	}
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof Range(byte[] otherStart, byte[] otherEnd))) {
+            return false;
+        }
+        return Arrays.equals(startKey, otherStart) && Arrays.equals(endKey, otherEnd);
+    }
 
-	@Override
-	public int hashCode() {
-		return 31 * Arrays.hashCode(startKey) + Arrays.hashCode(endKey);
-	}
+    @Override
+    public int hashCode() {
+        return 31 * Arrays.hashCode(startKey) + Arrays.hashCode(endKey);
+    }
 
-	@Override
-	public String toString() {
-		return "Range[startKey=" + Arrays.toString(startKey) + ", endKey=" + Arrays.toString(endKey) + "]";
-	}
+    @Override
+    public String toString() {
+        return "Range[startKey=" + Arrays.toString(startKey) + ", endKey=" + Arrays.toString(endKey) + "]";
+    }
 }

@@ -5,23 +5,23 @@ package io.github.dfa1.rocksdbffm;
 /// Matches the `rocksdb_prepopulate_blob_*` constants in `rocksdb/c.h`.
 public enum PrepopulateBlobCache {
 
-	/// Never pre-populate the blob cache (default).
-	DISABLE(0),
+    /// Never pre-populate the blob cache (default).
+    DISABLE(0),
 
-	/// Pre-populate the blob cache only during flush (memtable → SST).
-	FLUSH_ONLY(1);
+    /// Pre-populate the blob cache only during flush (memtable → SST).
+    FLUSH_ONLY(1);
 
-	final int value;
+    final int value;
 
-	PrepopulateBlobCache(int value) {
-		this.value = value;
-	}
+    PrepopulateBlobCache(int value) {
+        this.value = value;
+    }
 
-	static PrepopulateBlobCache fromValue(int value) {
-		return switch (value) {
-			case 0 -> DISABLE;
-			case 1 -> FLUSH_ONLY;
-			default -> throw new IllegalArgumentException("Unknown PrepopulateBlobCache value: " + value);
-		};
-	}
+    static PrepopulateBlobCache fromValue(int value) {
+        return switch (value) {
+            case 0 -> DISABLE;
+            case 1 -> FLUSH_ONLY;
+            default -> throw new IllegalArgumentException("Unknown PrepopulateBlobCache value: " + value);
+        };
+    }
 }

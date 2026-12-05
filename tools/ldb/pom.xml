@@ -1,124 +1,124 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
-	<modelVersion>4.0.0</modelVersion>
+    <modelVersion>4.0.0</modelVersion>
 
-	<parent>
-		<groupId>io.github.dfa1</groupId>
-		<artifactId>rocksdbffm</artifactId>
-		<version>0.21-SNAPSHOT</version>
-		<relativePath>../../pom.xml</relativePath>
-	</parent>
+    <parent>
+        <groupId>io.github.dfa1</groupId>
+        <artifactId>rocksdbffm</artifactId>
+        <version>0.21-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
 
-	<artifactId>rocksdbffm-tool-ldb</artifactId>
-	<name>RocksDB FFM ldb Tool</name>
-	<packaging>jar</packaging>
+    <artifactId>rocksdbffm-tool-ldb</artifactId>
+    <name>RocksDB FFM ldb Tool</name>
+    <packaging>jar</packaging>
 
-	<dependencies>
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-core</artifactId>
-			<scope>compile</scope>
-		</dependency>
+    <dependencies>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-core</artifactId>
+            <scope>compile</scope>
+        </dependency>
 
-		<!-- native: test scope only, matching core/pom.xml — the published
-		     rocksdbffm-tool-ldb jar ships no native binaries; a consumer adds the
-		     one rocksdbffm-native-<their-platform> dependency themselves,
-		     exactly as they already must for rocksdbffm-core. -->
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-native-osx-aarch64</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-native-linux-x86_64</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-native-linux-aarch64</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-native-windows-x86_64</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.github.dfa1</groupId>
-			<artifactId>rocksdbffm-native-windows-aarch64</artifactId>
-			<scope>test</scope>
-		</dependency>
+        <!-- native: test scope only, matching core/pom.xml — the published
+             rocksdbffm-tool-ldb jar ships no native binaries; a consumer adds the
+             one rocksdbffm-native-<their-platform> dependency themselves,
+             exactly as they already must for rocksdbffm-core. -->
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-native-osx-aarch64</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-native-linux-x86_64</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-native-linux-aarch64</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-native-windows-x86_64</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dfa1</groupId>
+            <artifactId>rocksdbffm-native-windows-aarch64</artifactId>
+            <scope>test</scope>
+        </dependency>
 
-		<!-- test -->
-		<dependency>
-			<groupId>org.junit.jupiter</groupId>
-			<artifactId>junit-jupiter</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.assertj</groupId>
-			<artifactId>assertj-core</artifactId>
-			<scope>test</scope>
-		</dependency>
-	</dependencies>
+        <!-- test -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
 
-	<build>
-		<plugins>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-compiler-plugin</artifactId>
-			</plugin>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-surefire-plugin</artifactId>
-			</plugin>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-jar-plugin</artifactId>
-				<configuration>
-					<archive>
-						<manifest>
-							<mainClass>io.github.dfa1.rocksdbffm.ldb.Main</mainClass>
-						</manifest>
-					</archive>
-				</configuration>
-			</plugin>
-		</plugins>
-	</build>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <mainClass>io.github.dfa1.rocksdbffm.ldb.Main</mainClass>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 
-	<profiles>
-		<profile>
-			<!-- Overrides (not merges with) the root coverage profile: report-aggregate
-			     (not plain report) pulls core's classes/sources into the report via the
-			     compile-scope core dependency above, crediting NativeTool with what
-			     LdbToolTest exercises — core's own module never calls NativeTool itself
-			     (only LdbTool/SstDumpTool do), so its plain per-module report always
-			     showed 0% there. Same pattern integration-tests already uses. -->
-			<id>coverage</id>
-			<build>
-				<plugins>
-					<plugin>
-						<groupId>org.jacoco</groupId>
-						<artifactId>jacoco-maven-plugin</artifactId>
-						<executions>
-							<execution>
-								<id>prepare-agent</id>
-								<goals>
-									<goal>prepare-agent</goal>
-								</goals>
-							</execution>
-							<execution>
-								<id>report-aggregate</id>
-								<phase>verify</phase>
-								<goals>
-									<goal>report-aggregate</goal>
-								</goals>
-							</execution>
-						</executions>
-					</plugin>
-				</plugins>
-			</build>
-		</profile>
-	</profiles>
+    <profiles>
+        <profile>
+            <!-- Overrides (not merges with) the root coverage profile: report-aggregate
+                 (not plain report) pulls core's classes/sources into the report via the
+                 compile-scope core dependency above, crediting NativeTool with what
+                 LdbToolTest exercises — core's own module never calls NativeTool itself
+                 (only LdbTool/SstDumpTool do), so its plain per-module report always
+                 showed 0% there. Same pattern integration-tests already uses. -->
+            <id>coverage</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>prepare-agent</id>
+                                <goals>
+                                    <goal>prepare-agent</goal>
+                                </goals>
+                            </execution>
+                            <execution>
+                                <id>report-aggregate</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>report-aggregate</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

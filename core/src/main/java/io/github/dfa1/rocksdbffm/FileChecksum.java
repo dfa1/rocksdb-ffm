@@ -13,42 +13,42 @@ import java.util.Objects;
 /// Obtained from [LiveFileStorageInfo#fileChecksum()].
 public final class FileChecksum {
 
-	private final byte[] bytes;
-	private final String functionName;
+    private final byte[] bytes;
+    private final String functionName;
 
-	FileChecksum(byte[] bytes, String functionName) {
-		this.bytes = bytes.clone();
-		this.functionName = Objects.requireNonNull(functionName, "functionName");
-	}
+    FileChecksum(byte[] bytes, String functionName) {
+        this.bytes = bytes.clone();
+        this.functionName = Objects.requireNonNull(functionName, "functionName");
+    }
 
-	/// Returns a copy of the raw checksum bytes.
-	///
-	/// @return the checksum bytes, in the byte order RocksDB produced them
-	public byte[] toBytes() {
-		return bytes.clone();
-	}
+    /// Returns a copy of the raw checksum bytes.
+    ///
+    /// @return the checksum bytes, in the byte order RocksDB produced them
+    public byte[] toBytes() {
+        return bytes.clone();
+    }
 
-	/// Returns the name of the function that computed this checksum, e.g. `"FileChecksumCrc32c"`.
-	///
-	/// @return the checksum function name
-	public String functionName() {
-		return functionName;
-	}
+    /// Returns the name of the function that computed this checksum, e.g. `"FileChecksumCrc32c"`.
+    ///
+    /// @return the checksum function name
+    public String functionName() {
+        return functionName;
+    }
 
-	@Override
-	public boolean equals(Object obj) {
-		return obj instanceof FileChecksum other
-				&& this.functionName.equals(other.functionName)
-				&& Arrays.equals(this.bytes, other.bytes);
-	}
+    @Override
+    public boolean equals(Object obj) {
+        return obj instanceof FileChecksum other
+                && this.functionName.equals(other.functionName)
+                && Arrays.equals(this.bytes, other.bytes);
+    }
 
-	@Override
-	public int hashCode() {
-		return 31 * functionName.hashCode() + Arrays.hashCode(bytes);
-	}
+    @Override
+    public int hashCode() {
+        return 31 * functionName.hashCode() + Arrays.hashCode(bytes);
+    }
 
-	@Override
-	public String toString() {
-		return functionName + ":" + HexFormat.of().formatHex(bytes);
-	}
+    @Override
+    public String toString() {
+        return functionName + ":" + HexFormat.of().formatHex(bytes);
+    }
 }

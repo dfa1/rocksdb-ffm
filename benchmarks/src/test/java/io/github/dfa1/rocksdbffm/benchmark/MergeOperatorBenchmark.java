@@ -68,115 +68,115 @@ import java.util.concurrent.TimeUnit;
 @Fork(value = 1, jvmArgsPrepend = {"--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"})
 public class MergeOperatorBenchmark {
 
-	private static final byte[] MERGE_KEY = "merge-key".getBytes();
+    private static final byte[] MERGE_KEY = "merge-key".getBytes();
 
-	/// Operands queued before the first `get()`. Fixed across the sweep so `valueSize` is the
-	/// only thing moving -- an operand-count sweep would be a different, useful benchmark but a
-	/// second @Param axis on this same state would cross-multiply with valueSize (see
-	/// FfmValueSizeBenchmark's class doc on why that split matters), so it stays out of scope
-	/// here.
-	private static final int OPERAND_COUNT = 8;
+    /// Operands queued before the first `get()`. Fixed across the sweep so `valueSize` is the
+    /// only thing moving -- an operand-count sweep would be a different, useful benchmark but a
+    /// second @Param axis on this same state would cross-multiply with valueSize (see
+    /// FfmValueSizeBenchmark's class doc on why that split matters), so it stays out of scope
+    /// here.
+    private static final int OPERAND_COUNT = 8;
 
-	// JMH requires @Param fields to be public.
-	@Param({"8", "64", "256", "1024", "8192", "65536"})
-	public int valueSize;
+    // JMH requires @Param fields to be public.
+    @Param({"8", "64", "256", "1024", "8192", "65536"})
+    public int valueSize;
 
-	private Path uint64AddDbPath;
-	private Path customTrivialDbPath;
-	private Path customConcatDbPath;
-	private ReadWriteDB uint64AddDb;
-	private ReadWriteDB customTrivialDb;
-	private ReadWriteDB customConcatDb;
+    private Path uint64AddDbPath;
+    private Path customTrivialDbPath;
+    private Path customConcatDbPath;
+    private ReadWriteDB uint64AddDb;
+    private ReadWriteDB customTrivialDb;
+    private ReadWriteDB customConcatDb;
 
-	private static final MergeOperator.FullMergeFn TRIVIAL = (key, existingValue, operands) ->
-			operands.get(operands.size() - 1).toArray(ValueLayout.JAVA_BYTE);
+    private static final MergeOperator.FullMergeFn TRIVIAL = (key, existingValue, operands) ->
+            operands.get(operands.size() - 1).toArray(ValueLayout.JAVA_BYTE);
 
-	private static final MergeOperator.FullMergeFn CONCAT = (key, existingValue, operands) -> {
-		long total = existingValue != null ? existingValue.byteSize() : 0;
-		for (MemorySegment operand : operands) {
-			total += operand.byteSize();
-		}
-		byte[] result = new byte[(int) total];
-		int pos = 0;
-		if (existingValue != null) {
-			int len = (int) existingValue.byteSize();
-			MemorySegment.copy(existingValue, ValueLayout.JAVA_BYTE, 0, result, 0, len);
-			pos = len;
-		}
-		for (MemorySegment operand : operands) {
-			int len = (int) operand.byteSize();
-			MemorySegment.copy(operand, ValueLayout.JAVA_BYTE, 0, result, pos, len);
-			pos += len;
-		}
-		return result;
-	};
+    private static final MergeOperator.FullMergeFn CONCAT = (key, existingValue, operands) -> {
+        long total = existingValue != null ? existingValue.byteSize() : 0;
+        for (MemorySegment operand : operands) {
+            total += operand.byteSize();
+        }
+        byte[] result = new byte[(int) total];
+        int pos = 0;
+        if (existingValue != null) {
+            int len = (int) existingValue.byteSize();
+            MemorySegment.copy(existingValue, ValueLayout.JAVA_BYTE, 0, result, 0, len);
+            pos = len;
+        }
+        for (MemorySegment operand : operands) {
+            int len = (int) operand.byteSize();
+            MemorySegment.copy(operand, ValueLayout.JAVA_BYTE, 0, result, pos, len);
+            pos += len;
+        }
+        return result;
+    };
 
-	@Setup(Level.Trial)
-	public void setup() throws Exception {
-		uint64AddDbPath = Files.createTempDirectory("bench-merge-uint64add-");
-		customTrivialDbPath = Files.createTempDirectory("bench-merge-trivial-");
-		customConcatDbPath = Files.createTempDirectory("bench-merge-concat-");
+    @Setup(Level.Trial)
+    public void setup() throws Exception {
+        uint64AddDbPath = Files.createTempDirectory("bench-merge-uint64add-");
+        customTrivialDbPath = Files.createTempDirectory("bench-merge-trivial-");
+        customConcatDbPath = Files.createTempDirectory("bench-merge-concat-");
 
-		try (var opts = Options.newOptions().setCreateIfMissing(true)
-				.setMergeOperator(MergeOperator.uint64Add())) {
-			uint64AddDb = RocksDB.openReadWrite(uint64AddDbPath, opts);
-		}
-		try (var opts = Options.newOptions().setCreateIfMissing(true)
-				.setMergeOperator(MergeOperator.custom("trivial", TRIVIAL))) {
-			customTrivialDb = RocksDB.openReadWrite(customTrivialDbPath, opts);
-		}
-		try (var opts = Options.newOptions().setCreateIfMissing(true)
-				.setMergeOperator(MergeOperator.custom("concat", CONCAT))) {
-			customConcatDb = RocksDB.openReadWrite(customConcatDbPath, opts);
-		}
+        try (var opts = Options.newOptions().setCreateIfMissing(true)
+                .setMergeOperator(MergeOperator.uint64Add())) {
+            uint64AddDb = RocksDB.openReadWrite(uint64AddDbPath, opts);
+        }
+        try (var opts = Options.newOptions().setCreateIfMissing(true)
+                .setMergeOperator(MergeOperator.custom("trivial", TRIVIAL))) {
+            customTrivialDb = RocksDB.openReadWrite(customTrivialDbPath, opts);
+        }
+        try (var opts = Options.newOptions().setCreateIfMissing(true)
+                .setMergeOperator(MergeOperator.custom("concat", CONCAT))) {
+            customConcatDb = RocksDB.openReadWrite(customConcatDbPath, opts);
+        }
 
-		Random random = new Random(42);
-		ByteBuffer counter = ByteBuffer.allocate(Long.BYTES).order(ByteOrder.LITTLE_ENDIAN);
-		byte[] operand = new byte[valueSize];
-		for (int i = 0; i < OPERAND_COUNT; i++) {
-			counter.clear();
-			counter.putLong(1L);
-			uint64AddDb.merge(MERGE_KEY, counter.array());
+        Random random = new Random(42);
+        ByteBuffer counter = ByteBuffer.allocate(Long.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        byte[] operand = new byte[valueSize];
+        for (int i = 0; i < OPERAND_COUNT; i++) {
+            counter.clear();
+            counter.putLong(1L);
+            uint64AddDb.merge(MERGE_KEY, counter.array());
 
-			random.nextBytes(operand);
-			customTrivialDb.merge(MERGE_KEY, operand.clone());
+            random.nextBytes(operand);
+            customTrivialDb.merge(MERGE_KEY, operand.clone());
 
-			random.nextBytes(operand);
-			customConcatDb.merge(MERGE_KEY, operand.clone());
-		}
-	}
+            random.nextBytes(operand);
+            customConcatDb.merge(MERGE_KEY, operand.clone());
+        }
+    }
 
-	@TearDown(Level.Trial)
-	public void teardown() throws IOException {
-		uint64AddDb.close();
-		customTrivialDb.close();
-		customConcatDb.close();
-		TestData.deleteDir(uint64AddDbPath);
-		TestData.deleteDir(customTrivialDbPath);
-		TestData.deleteDir(customConcatDbPath);
-	}
+    @TearDown(Level.Trial)
+    public void teardown() throws IOException {
+        uint64AddDb.close();
+        customTrivialDb.close();
+        customConcatDb.close();
+        TestData.deleteDir(uint64AddDbPath);
+        TestData.deleteDir(customTrivialDbPath);
+        TestData.deleteDir(customConcatDbPath);
+    }
 
-	@Benchmark
-	public byte[] getAfterMerges_uint64Add() {
-		return uint64AddDb.get(MERGE_KEY);
-	}
+    @Benchmark
+    public byte[] getAfterMerges_uint64Add() {
+        return uint64AddDb.get(MERGE_KEY);
+    }
 
-	@Benchmark
-	public byte[] getAfterMerges_customTrivial() {
-		return customTrivialDb.get(MERGE_KEY);
-	}
+    @Benchmark
+    public byte[] getAfterMerges_customTrivial() {
+        return customTrivialDb.get(MERGE_KEY);
+    }
 
-	@Benchmark
-	public byte[] getAfterMerges_customConcat() {
-		return customConcatDb.get(MERGE_KEY);
-	}
+    @Benchmark
+    public byte[] getAfterMerges_customConcat() {
+        return customConcatDb.get(MERGE_KEY);
+    }
 
-	static void main() throws Exception {
-		org.openjdk.jmh.runner.options.Options opt = new OptionsBuilder()
-				.addProfiler(GCProfiler.class)
-				.include(MergeOperatorBenchmark.class.getSimpleName())
-				.build();
+    static void main() throws Exception {
+        org.openjdk.jmh.runner.options.Options opt = new OptionsBuilder()
+                .addProfiler(GCProfiler.class)
+                .include(MergeOperatorBenchmark.class.getSimpleName())
+                .build();
 
-		new org.openjdk.jmh.runner.Runner(opt).run();
-	}
+        new org.openjdk.jmh.runner.Runner(opt).run();
+    }
 }

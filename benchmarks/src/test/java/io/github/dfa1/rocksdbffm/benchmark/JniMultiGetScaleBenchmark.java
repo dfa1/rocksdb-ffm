@@ -40,88 +40,88 @@ import java.util.concurrent.TimeUnit;
 @Fork(value = 3, jvmArgsPrepend = {"--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"})
 public class JniMultiGetScaleBenchmark {
 
-	static {
-		RocksDB.loadLibrary();
-	}
+    static {
+        RocksDB.loadLibrary();
+    }
 
-	private static final int KEY_SIZE = 16;
-	private static final int VALUE_SIZE = 1024;
-	private static final int KEY_COUNT = 10_000;
+    private static final int KEY_SIZE = 16;
+    private static final int VALUE_SIZE = 1024;
+    private static final int KEY_COUNT = 10_000;
 
-	// JMH requires @Param fields to be public.
-	@Param({"1", "2", "4", "8", "16", "32", "64", "128"})
-	public int batchSize;
+    // JMH requires @Param fields to be public.
+    @Param({"1", "2", "4", "8", "16", "32", "64", "128"})
+    public int batchSize;
 
-	private RocksDB db;
-	private Options options;
-	private Path dbPath;
+    private RocksDB db;
+    private Options options;
+    private Path dbPath;
 
-	private byte[][] lookupKeysBytes;
-	private List<byte[]> lookupKeysBytesList;
+    private byte[][] lookupKeysBytes;
+    private List<byte[]> lookupKeysBytesList;
 
-	@Setup(Level.Trial)
-	public void setup() throws Exception {
-		dbPath = Files.createTempDirectory("bench-jni-multiget-");
-		options = new Options().setCreateIfMissing(true);
-		db = RocksDB.open(options, dbPath.toString());
+    @Setup(Level.Trial)
+    public void setup() throws Exception {
+        dbPath = Files.createTempDirectory("bench-jni-multiget-");
+        options = new Options().setCreateIfMissing(true);
+        db = RocksDB.open(options, dbPath.toString());
 
-		byte[][] keys = TestData.randomBytes(KEY_COUNT, KEY_SIZE);
-		byte[][] values = TestData.randomBytes(KEY_COUNT, VALUE_SIZE);
-		for (int i = 0; i < KEY_COUNT; i++) {
-			db.put(keys[i], values[i]);
-		}
+        byte[][] keys = TestData.randomBytes(KEY_COUNT, KEY_SIZE);
+        byte[][] values = TestData.randomBytes(KEY_COUNT, VALUE_SIZE);
+        for (int i = 0; i < KEY_COUNT; i++) {
+            db.put(keys[i], values[i]);
+        }
 
-		// Same LSM-settling rationale as MultiGetScaleBenchmark.setup() / FfmScaleBenchmark.setup().
-		try (FlushOptions flushOptions = new FlushOptions().setWaitForFlush(true)) {
-			db.flush(flushOptions);
-		}
-		db.compactRange();
+        // Same LSM-settling rationale as MultiGetScaleBenchmark.setup() / FfmScaleBenchmark.setup().
+        try (FlushOptions flushOptions = new FlushOptions().setWaitForFlush(true)) {
+            db.flush(flushOptions);
+        }
+        db.compactRange();
 
-		lookupKeysBytes = new byte[batchSize][];
-		System.arraycopy(keys, 0, lookupKeysBytes, 0, batchSize);
-		lookupKeysBytesList = List.of(lookupKeysBytes);
-	}
+        lookupKeysBytes = new byte[batchSize][];
+        System.arraycopy(keys, 0, lookupKeysBytes, 0, batchSize);
+        lookupKeysBytesList = List.of(lookupKeysBytes);
+    }
 
-	@TearDown(Level.Trial)
-	public void teardown() throws Exception {
-		db.close();
-		options.close();
-		TestData.deleteDir(dbPath);
-	}
+    @TearDown(Level.Trial)
+    public void teardown() throws Exception {
+        db.close();
+        options.close();
+        TestData.deleteDir(dbPath);
+    }
 
-	@Benchmark
-	public int individualGetsByteArray() throws Exception {
-		int total = 0;
-		for (byte[] key : lookupKeysBytes) {
-			total += db.get(key).length;
-		}
-		return total;
-	}
+    @Benchmark
+    public int individualGetsByteArray() throws Exception {
+        int total = 0;
+        for (byte[] key : lookupKeysBytes) {
+            total += db.get(key).length;
+        }
+        return total;
+    }
 
-	@Benchmark
-	public int multiGetAsList() throws Exception {
-		int total = 0;
-		for (byte[] value : db.multiGetAsList(lookupKeysBytesList)) {
-			total += value.length;
-		}
-		return total;
-	}
+    @Benchmark
+    public int multiGetAsList() throws Exception {
+        int total = 0;
+        for (byte[] value : db.multiGetAsList(lookupKeysBytesList)) {
+            total += value.length;
+        }
+        return total;
+    }
 
-	/// Runs this class with [GCProfiler] and (on Linux) [LinuxPerfNormProfiler] attached.
-	/// `-Djmh.include=<regex>` narrows which benchmarks run and `-Djmh.forks=<n>` overrides the
-	/// `@Fork` count above.
-	static void main() throws Exception {
-		OptionsBuilder builder = new OptionsBuilder();
-		builder.addProfiler(GCProfiler.class);
-		// perf is Linux-only: see MultiGetScaleBenchmark#main
-		if (System.getProperty("os.name", "").startsWith("Linux")) {
-			builder.addProfiler(LinuxPerfNormProfiler.class);
-		}
-		builder.include(System.getProperty("jmh.include", JniMultiGetScaleBenchmark.class.getName()));
-		String forks = System.getProperty("jmh.forks");
-		if (forks != null) {
-			builder.forks(Integer.parseInt(forks));
-		}
-		new org.openjdk.jmh.runner.Runner(builder.build()).run();
-	}
+    /// Runs this class with [GCProfiler] and (on Linux) [LinuxPerfNormProfiler] attached.
+    /// `-Djmh.include=<regex>` narrows which benchmarks run and `-Djmh.forks=<n>` overrides the
+    /// `@Fork` count above.
+    static void main() throws Exception {
+        OptionsBuilder builder = new OptionsBuilder();
+        builder.addProfiler(GCProfiler.class);
+        // perf is Linux-only: see MultiGetScaleBenchmark#main
+        if (System.getProperty("os.name", "").startsWith("Linux")) {
+            builder.addProfiler(LinuxPerfNormProfiler.class);
+        }
+        builder.include(System.getProperty("jmh.include", JniMultiGetScaleBenchmark.class.getName()));
+        String forks = System.getProperty("jmh.forks");
+        if (forks != null) {
+            builder.forks(Integer.parseInt(forks));
+        }
+        new org.openjdk.jmh.runner.Runner(builder.build()).run();
+    }
 }

@@ -15,21 +15,21 @@ import java.util.Objects;
 /// @param targetSize amount of data to keep in this directory before spilling to the next one
 public record DbPath(Path path, MemorySize targetSize) {
 
-	/// Creates a [DbPath].
-	///
-	/// @param path       directory SST files are stored in
-	/// @param targetSize amount of data to keep in this directory before spilling to the next one
-	public DbPath {
-		Objects.requireNonNull(path, "path");
-		Objects.requireNonNull(targetSize, "targetSize");
-	}
+    /// Creates a [DbPath].
+    ///
+    /// @param path       directory SST files are stored in
+    /// @param targetSize amount of data to keep in this directory before spilling to the next one
+    public DbPath {
+        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(targetSize, "targetSize");
+    }
 
-	/// Creates a [DbPath].
-	///
-	/// @param path       directory SST files are stored in
-	/// @param targetSize amount of data to keep in this directory before spilling to the next one
-	/// @return a new [DbPath]
-	public static DbPath of(Path path, MemorySize targetSize) {
-		return new DbPath(path, targetSize);
-	}
+    /// Creates a [DbPath].
+    ///
+    /// @param path       directory SST files are stored in
+    /// @param targetSize amount of data to keep in this directory before spilling to the next one
+    /// @return a new [DbPath]
+    public static DbPath of(Path path, MemorySize targetSize) {
+        return new DbPath(path, targetSize);
+    }
 }

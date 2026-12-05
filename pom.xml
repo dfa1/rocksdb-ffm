@@ -1,492 +1,492 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd" child.project.url.inherit.append.path="false">
-	<modelVersion>4.0.0</modelVersion>
+    <modelVersion>4.0.0</modelVersion>
 
-	<groupId>io.github.dfa1</groupId>
-	<artifactId>rocksdbffm</artifactId>
-	<version>0.21-SNAPSHOT</version>
-	<packaging>pom</packaging>
+    <groupId>io.github.dfa1</groupId>
+    <artifactId>rocksdbffm</artifactId>
+    <version>0.21-SNAPSHOT</version>
+    <packaging>pom</packaging>
 
-	<name>RocksDB FFM</name>
-	<description>Java FFM (Foreign Function &amp; Memory) bindings for RocksDB</description>
-	<!-- inherit.append.path="false" on <project> above and <scm> below: this is one
-	     git repo, not one per module, so children inherit these URLs verbatim
-	     instead of getting their artifactId appended. Matters for rocksdbffm-bom:
-	     flatten-maven-plugin materializes the inherited values into its
-	     published consumer POM, and the appended form (…/rocksdb-ffm.git/rocksdbffm-bom)
-	     points nowhere. -->
-	<url>https://github.com/dfa1/rocksdb-ffm</url>
+    <name>RocksDB FFM</name>
+    <description>Java FFM (Foreign Function &amp; Memory) bindings for RocksDB</description>
+    <!-- inherit.append.path="false" on <project> above and <scm> below: this is one
+         git repo, not one per module, so children inherit these URLs verbatim
+         instead of getting their artifactId appended. Matters for rocksdbffm-bom:
+         flatten-maven-plugin materializes the inherited values into its
+         published consumer POM, and the appended form (…/rocksdb-ffm.git/rocksdbffm-bom)
+         points nowhere. -->
+    <url>https://github.com/dfa1/rocksdb-ffm</url>
 
-	<licenses>
-		<license>
-			<name>Apache License, Version 2.0</name>
-			<url>https://www.apache.org/licenses/LICENSE-2.0</url>
-			<distribution>repo</distribution>
-		</license>
-	</licenses>
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
 
-	<developers>
-		<developer>
-			<id>dfa1</id>
-			<name>Davide Angelocola</name>
-			<url>https://github.com/dfa1</url>
-		</developer>
-	</developers>
+    <developers>
+        <developer>
+            <id>dfa1</id>
+            <name>Davide Angelocola</name>
+            <url>https://github.com/dfa1</url>
+        </developer>
+    </developers>
 
-	<scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
-		<connection>scm:git:https://github.com/dfa1/rocksdb-ffm.git</connection>
-		<developerConnection>scm:git:git@github.com:dfa1/rocksdb-ffm.git</developerConnection>
-		<url>https://github.com/dfa1/rocksdb-ffm</url>
-		<tag>HEAD</tag>
-	</scm>
+    <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
+        <connection>scm:git:https://github.com/dfa1/rocksdb-ffm.git</connection>
+        <developerConnection>scm:git:git@github.com:dfa1/rocksdb-ffm.git</developerConnection>
+        <url>https://github.com/dfa1/rocksdb-ffm</url>
+        <tag>HEAD</tag>
+    </scm>
 
-	<modules>
-		<module>native/osx-aarch64</module>
-		<module>native/linux-x86_64</module>
-		<module>native/linux-aarch64</module>
-		<module>native/windows-x86_64</module>
-		<module>native/windows-aarch64</module>
-		<module>core</module>
-		<module>tools/ldb</module>
-		<module>tools/sst-dump</module>
-		<module>bom</module>
-		<module>integration-tests</module>
-		<module>benchmarks</module>
-	</modules>
+    <modules>
+        <module>native/osx-aarch64</module>
+        <module>native/linux-x86_64</module>
+        <module>native/linux-aarch64</module>
+        <module>native/windows-x86_64</module>
+        <module>native/windows-aarch64</module>
+        <module>core</module>
+        <module>tools/ldb</module>
+        <module>tools/sst-dump</module>
+        <module>bom</module>
+        <module>integration-tests</module>
+        <module>benchmarks</module>
+    </modules>
 
-	<properties>
-		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-		<!--
-			JNI baseline used only by the benchmarks module to compare against.
-			This is NOT the version of the native library we ship: that is built
-			from the rocksdb/ submodule (v11.13.2). rocksdbjni lags behind
-			(11.8.1 is the newest published), so the two versions cannot be
-			aligned. See the note above the benchmark table in docs/benchmarks.md.
-		-->
-		<rocksdbjni.version>11.8.1</rocksdbjni.version>
-		<!-- rocksdb/ is a git submodule (upstream C++ checkout) — not our code.
-		     benchmarks/ is JMH benchmark harness code with no tests by design.
-		     .github/smoke/ is a standalone post-release smoke project, not part of the reactor. -->
-		<sonar.exclusions>rocksdb/**,.github/smoke/**</sonar.exclusions>
-		<sonar.coverage.exclusions>rocksdb/**,benchmarks/**,.github/smoke/**</sonar.coverage.exclusions>
-		<!-- S1192 (duplicated string literals): every invokeExact call site owns its own
-		     try/catch per the static-final MethodHandle rule (AGENTS.md), so the same
-		     wrapInvokeFailure message legitimately repeats across overloads; hoisting each
-		     into a constant only moves the message away from its call. -->
-		<sonar.issue.ignore.multicriteria>s1192</sonar.issue.ignore.multicriteria>
-		<sonar.issue.ignore.multicriteria.s1192.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.s1192.ruleKey>
-		<sonar.issue.ignore.multicriteria.s1192.resourceKey>core/src/main/java/**/*.java</sonar.issue.ignore.multicriteria.s1192.resourceKey>
-		<!-- tools/ldb and tools/sst-dump's own per-module reports (jacoco/jacoco.xml) cover
-		     their own classes (LdbTool/SstDumpTool/Main) but would always show core classes
-		     like NativeTool at 0%: core is exercised only through LdbTool/SstDumpTool from
-		     those modules, and jacoco:report only analyzes the current module's own
-		     class/source directories. Their jacoco-aggregate/jacoco.xml (via each module's
-		     report-aggregate execution, same pattern as integration-tests) pulls in core's
-		     classes/sources through the compile-scope core dependency instead — but only
-		     core's, not this module's own (report-aggregate only aggregates dependency
-		     modules found in the reactor, not the current module itself) — so both the plain
-		     report and the aggregate are needed side by side, covering disjoint classes. -->
-		<sonar.coverage.jacoco.xmlReportPaths>
-			${maven.multiModuleProjectDirectory}/core/target/site/jacoco/jacoco.xml,
-			${maven.multiModuleProjectDirectory}/integration-tests/target/site/jacoco-aggregate/jacoco.xml,
-			${maven.multiModuleProjectDirectory}/tools/ldb/target/site/jacoco/jacoco.xml,
-			${maven.multiModuleProjectDirectory}/tools/ldb/target/site/jacoco-aggregate/jacoco.xml,
-			${maven.multiModuleProjectDirectory}/tools/sst-dump/target/site/jacoco/jacoco.xml,
-			${maven.multiModuleProjectDirectory}/tools/sst-dump/target/site/jacoco-aggregate/jacoco.xml
-		</sonar.coverage.jacoco.xmlReportPaths>
-		<!-- Default for the @{argLine} placeholder in the surefire config below. jacoco:prepare-agent
-		     overwrites this with the agent arguments when the coverage profile is active; without this
-		     default, a plain build (no coverage profile) would pass the literal token "@{argLine}" to
-		     the JVM instead of resolving it to nothing. -->
-		<argLine />
-		<!-- Each native/* module cross-compiles RocksDB via zig cc, which works from
-		     any host for any target — so a plain local build was compiling RocksDB
-		     5 times (once per classifier) even though local dev only ever needs the
-		     host's own. Default every classifier to skipped; the host-* profiles
-		     below un-skip the one matching the machine actually running the build,
-		     and the all-natives profile (used by CI/release) un-skips every one. -->
-		<skip.native.osx-aarch64>true</skip.native.osx-aarch64>
-		<skip.native.linux-x86_64>true</skip.native.linux-x86_64>
-		<skip.native.linux-aarch64>true</skip.native.linux-aarch64>
-		<skip.native.windows-x86_64>true</skip.native.windows-x86_64>
-		<skip.native.windows-aarch64>true</skip.native.windows-aarch64>
-	</properties>
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!--
+            JNI baseline used only by the benchmarks module to compare against.
+            This is NOT the version of the native library we ship: that is built
+            from the rocksdb/ submodule (v11.13.2). rocksdbjni lags behind
+            (11.8.1 is the newest published), so the two versions cannot be
+            aligned. See the note above the benchmark table in docs/benchmarks.md.
+        -->
+        <rocksdbjni.version>11.8.1</rocksdbjni.version>
+        <!-- rocksdb/ is a git submodule (upstream C++ checkout) — not our code.
+             benchmarks/ is JMH benchmark harness code with no tests by design.
+             .github/smoke/ is a standalone post-release smoke project, not part of the reactor. -->
+        <sonar.exclusions>rocksdb/**,.github/smoke/**</sonar.exclusions>
+        <sonar.coverage.exclusions>rocksdb/**,benchmarks/**,.github/smoke/**</sonar.coverage.exclusions>
+        <!-- S1192 (duplicated string literals): every invokeExact call site owns its own
+             try/catch per the static-final MethodHandle rule (AGENTS.md), so the same
+             wrapInvokeFailure message legitimately repeats across overloads; hoisting each
+             into a constant only moves the message away from its call. -->
+        <sonar.issue.ignore.multicriteria>s1192</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria.s1192.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.s1192.ruleKey>
+        <sonar.issue.ignore.multicriteria.s1192.resourceKey>core/src/main/java/**/*.java</sonar.issue.ignore.multicriteria.s1192.resourceKey>
+        <!-- tools/ldb and tools/sst-dump's own per-module reports (jacoco/jacoco.xml) cover
+             their own classes (LdbTool/SstDumpTool/Main) but would always show core classes
+             like NativeTool at 0%: core is exercised only through LdbTool/SstDumpTool from
+             those modules, and jacoco:report only analyzes the current module's own
+             class/source directories. Their jacoco-aggregate/jacoco.xml (via each module's
+             report-aggregate execution, same pattern as integration-tests) pulls in core's
+             classes/sources through the compile-scope core dependency instead — but only
+             core's, not this module's own (report-aggregate only aggregates dependency
+             modules found in the reactor, not the current module itself) — so both the plain
+             report and the aggregate are needed side by side, covering disjoint classes. -->
+        <sonar.coverage.jacoco.xmlReportPaths>
+            ${maven.multiModuleProjectDirectory}/core/target/site/jacoco/jacoco.xml,
+            ${maven.multiModuleProjectDirectory}/integration-tests/target/site/jacoco-aggregate/jacoco.xml,
+            ${maven.multiModuleProjectDirectory}/tools/ldb/target/site/jacoco/jacoco.xml,
+            ${maven.multiModuleProjectDirectory}/tools/ldb/target/site/jacoco-aggregate/jacoco.xml,
+            ${maven.multiModuleProjectDirectory}/tools/sst-dump/target/site/jacoco/jacoco.xml,
+            ${maven.multiModuleProjectDirectory}/tools/sst-dump/target/site/jacoco-aggregate/jacoco.xml
+        </sonar.coverage.jacoco.xmlReportPaths>
+        <!-- Default for the @{argLine} placeholder in the surefire config below. jacoco:prepare-agent
+             overwrites this with the agent arguments when the coverage profile is active; without this
+             default, a plain build (no coverage profile) would pass the literal token "@{argLine}" to
+             the JVM instead of resolving it to nothing. -->
+        <argLine />
+        <!-- Each native/* module cross-compiles RocksDB via zig cc, which works from
+             any host for any target — so a plain local build was compiling RocksDB
+             5 times (once per classifier) even though local dev only ever needs the
+             host's own. Default every classifier to skipped; the host-* profiles
+             below un-skip the one matching the machine actually running the build,
+             and the all-natives profile (used by CI/release) un-skips every one. -->
+        <skip.native.osx-aarch64>true</skip.native.osx-aarch64>
+        <skip.native.linux-x86_64>true</skip.native.linux-x86_64>
+        <skip.native.linux-aarch64>true</skip.native.linux-aarch64>
+        <skip.native.windows-x86_64>true</skip.native.windows-x86_64>
+        <skip.native.windows-aarch64>true</skip.native.windows-aarch64>
+    </properties>
 
-	<dependencyManagement>
-		<dependencies>
-			<dependency>
-				<groupId>io.github.dfa1</groupId>
-				<artifactId>rocksdbffm-core</artifactId>
-				<version>${project.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>io.github.dfa1</groupId>
-				<artifactId>rocksdbffm-tool-ldb</artifactId>
-				<version>${project.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>io.github.dfa1</groupId>
-				<artifactId>rocksdbffm-tool-sstdump</artifactId>
-				<version>${project.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>io.github.dfa1</groupId>
-				<artifactId>rocksdbffm-native-osx-aarch64</artifactId>
-				<version>${project.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>io.github.dfa1</groupId>
-				<artifactId>rocksdbffm-native-linux-x86_64</artifactId>
-				<version>${project.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>io.github.dfa1</groupId>
-				<artifactId>rocksdbffm-native-linux-aarch64</artifactId>
-				<version>${project.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>io.github.dfa1</groupId>
-				<artifactId>rocksdbffm-native-windows-x86_64</artifactId>
-				<version>${project.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>io.github.dfa1</groupId>
-				<artifactId>rocksdbffm-native-windows-aarch64</artifactId>
-				<version>${project.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.rocksdb</groupId>
-				<artifactId>rocksdbjni</artifactId>
-				<version>${rocksdbjni.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.junit.jupiter</groupId>
-				<artifactId>junit-jupiter</artifactId>
-				<version>6.1.3</version>
-			</dependency>
-			<dependency>
-				<groupId>org.assertj</groupId>
-				<artifactId>assertj-core</artifactId>
-				<version>3.27.7</version>
-			</dependency>
-			<dependency>
-				<groupId>nl.jqno.equalsverifier</groupId>
-				<artifactId>equalsverifier</artifactId>
-				<version>4.5.2</version>
-			</dependency>
-			<dependency>
-				<groupId>org.openjdk.jmh</groupId>
-				<artifactId>jmh-core</artifactId>
-				<version>1.37</version>
-			</dependency>
-			<dependency>
-				<groupId>org.openjdk.jmh</groupId>
-				<artifactId>jmh-generator-annprocess</artifactId>
-				<version>1.37</version>
-			</dependency>
-		</dependencies>
-	</dependencyManagement>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.dfa1</groupId>
+                <artifactId>rocksdbffm-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.dfa1</groupId>
+                <artifactId>rocksdbffm-tool-ldb</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.dfa1</groupId>
+                <artifactId>rocksdbffm-tool-sstdump</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.dfa1</groupId>
+                <artifactId>rocksdbffm-native-osx-aarch64</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.dfa1</groupId>
+                <artifactId>rocksdbffm-native-linux-x86_64</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.dfa1</groupId>
+                <artifactId>rocksdbffm-native-linux-aarch64</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.dfa1</groupId>
+                <artifactId>rocksdbffm-native-windows-x86_64</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.dfa1</groupId>
+                <artifactId>rocksdbffm-native-windows-aarch64</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.rocksdb</groupId>
+                <artifactId>rocksdbjni</artifactId>
+                <version>${rocksdbjni.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>6.1.3</version>
+            </dependency>
+            <dependency>
+                <groupId>org.assertj</groupId>
+                <artifactId>assertj-core</artifactId>
+                <version>3.27.7</version>
+            </dependency>
+            <dependency>
+                <groupId>nl.jqno.equalsverifier</groupId>
+                <artifactId>equalsverifier</artifactId>
+                <version>4.5.2</version>
+            </dependency>
+            <dependency>
+                <groupId>org.openjdk.jmh</groupId>
+                <artifactId>jmh-core</artifactId>
+                <version>1.37</version>
+            </dependency>
+            <dependency>
+                <groupId>org.openjdk.jmh</groupId>
+                <artifactId>jmh-generator-annprocess</artifactId>
+                <version>1.37</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
-	<build>
-		<pluginManagement>
-			<plugins>
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-compiler-plugin</artifactId>
-					<version>3.16.0</version>
-					<configuration>
-						<release>25</release>
-					</configuration>
-				</plugin>
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-surefire-plugin</artifactId>
-					<version>3.6.1</version>
-					<configuration>
-						<!-- @{argLine} expands to the JaCoCo agent arguments set by jacoco:prepare-agent
-						     when the coverage profile is active; empty otherwise. -->
-						<argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
-						<reuseForks>false</reuseForks>
-						<!-- 3.6.0's StackWalker-based stack capture (surefire #3374) crashes the forked JVM on
-						     Windows for tests whose native callback fires from a background thread attached via
-						     an FFM upcall (see apache/maven-surefire#3459). maxFrames <= 0 short-circuits StackTraceProvider.getStack() before StackWalker is ever invoked. -->
-						<stackTraceMaxFrames>0</stackTraceMaxFrames>
-					</configuration>
-				</plugin>
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-jar-plugin</artifactId>
-					<version>3.5.1</version>
-				</plugin>
-				<plugin>
-					<groupId>org.codehaus.mojo</groupId>
-					<artifactId>exec-maven-plugin</artifactId>
-					<version>3.8.0</version>
-				</plugin>
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-checkstyle-plugin</artifactId>
-					<version>3.6.0</version>
-					<dependencies>
-						<dependency>
-							<groupId>com.puppycrawl.tools</groupId>
-							<artifactId>checkstyle</artifactId>
-							<version>14.5.0</version>
-						</dependency>
-					</dependencies>
-				</plugin>
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-source-plugin</artifactId>
-					<version>3.4.0</version>
-				</plugin>
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-javadoc-plugin</artifactId>
-					<version>3.12.0</version>
-					<configuration>
-						<release>25</release>
-						<failOnError>true</failOnError>
-						<failOnWarnings>true</failOnWarnings>
-						<quiet>true</quiet>
-					</configuration>
-				</plugin>
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-gpg-plugin</artifactId>
-					<version>3.2.8</version>
-				</plugin>
-				<plugin>
-					<groupId>org.sonatype.central</groupId>
-					<artifactId>central-publishing-maven-plugin</artifactId>
-					<version>0.12.0</version>
-				</plugin>
-				<plugin>
-					<groupId>org.codehaus.mojo</groupId>
-					<artifactId>flatten-maven-plugin</artifactId>
-					<version>1.10.1</version>
-				</plugin>
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-release-plugin</artifactId>
-					<version>3.3.1</version>
-					<configuration>
-						<autoVersionSubmodules>true</autoVersionSubmodules>
-						<tagNameFormat>v@{project.version}</tagNameFormat>
-						<pushChanges>false</pushChanges>
-						<localCheckout>true</localCheckout>
-					</configuration>
-				</plugin>
-				<plugin>
-					<groupId>org.jacoco</groupId>
-					<artifactId>jacoco-maven-plugin</artifactId>
-					<version>0.8.16</version>
-				</plugin>
-				<plugin>
-					<groupId>org.pitest</groupId>
-					<artifactId>pitest-maven</artifactId>
-					<version>1.30.2</version>
-				</plugin>
-			</plugins>
-		</pluginManagement>
-		<plugins>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-checkstyle-plugin</artifactId>
-				<executions>
-					<execution>
-						<phase>validate</phase>
-						<goals>
-							<goal>check</goal>
-						</goals>
-						<configuration>
-							<configLocation>checkstyle.xml</configLocation>
-							<failsOnError>true</failsOnError>
-							<consoleOutput>true</consoleOutput>
-							<sourceDirectories>
-								<sourceDirectory>src/main/java</sourceDirectory>
-								<sourceDirectory>src/test/java</sourceDirectory>
-							</sourceDirectories>
-							<excludes>**/module-info.java</excludes>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-			<!-- Bound here (not only under the "release" profile) so a plain
-			     `mvn verify` surfaces a Javadoc regression on every local build
-			     and in normal CI — not just the next time someone cuts a
-			     release, months after the offending PR merged (see the 0.12
-			     CHANGELOG entry). failOnError/failOnWarnings are set on this
-			     plugin's pluginManagement configuration above. -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-javadoc-plugin</artifactId>
-				<executions>
-					<execution>
-						<id>attach-javadocs</id>
-						<goals>
-							<goal>jar</goal>
-						</goals>
-					</execution>
-				</executions>
-			</plugin>
-		</plugins>
-	</build>
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.16.0</version>
+                    <configuration>
+                        <release>25</release>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.6.1</version>
+                    <configuration>
+                        <!-- @{argLine} expands to the JaCoCo agent arguments set by jacoco:prepare-agent
+                             when the coverage profile is active; empty otherwise. -->
+                        <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
+                        <reuseForks>false</reuseForks>
+                        <!-- 3.6.0's StackWalker-based stack capture (surefire #3374) crashes the forked JVM on
+                             Windows for tests whose native callback fires from a background thread attached via
+                             an FFM upcall (see apache/maven-surefire#3459). maxFrames <= 0 short-circuits StackTraceProvider.getStack() before StackWalker is ever invoked. -->
+                        <stackTraceMaxFrames>0</stackTraceMaxFrames>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.5.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>3.8.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-checkstyle-plugin</artifactId>
+                    <version>3.6.0</version>
+                    <dependencies>
+                        <dependency>
+                            <groupId>com.puppycrawl.tools</groupId>
+                            <artifactId>checkstyle</artifactId>
+                            <version>14.5.0</version>
+                        </dependency>
+                    </dependencies>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-source-plugin</artifactId>
+                    <version>3.4.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-javadoc-plugin</artifactId>
+                    <version>3.12.0</version>
+                    <configuration>
+                        <release>25</release>
+                        <failOnError>true</failOnError>
+                        <failOnWarnings>true</failOnWarnings>
+                        <quiet>true</quiet>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-gpg-plugin</artifactId>
+                    <version>3.2.8</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.sonatype.central</groupId>
+                    <artifactId>central-publishing-maven-plugin</artifactId>
+                    <version>0.12.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>flatten-maven-plugin</artifactId>
+                    <version>1.10.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-release-plugin</artifactId>
+                    <version>3.3.1</version>
+                    <configuration>
+                        <autoVersionSubmodules>true</autoVersionSubmodules>
+                        <tagNameFormat>v@{project.version}</tagNameFormat>
+                        <pushChanges>false</pushChanges>
+                        <localCheckout>true</localCheckout>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>0.8.16</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.pitest</groupId>
+                    <artifactId>pitest-maven</artifactId>
+                    <version>1.30.2</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <configLocation>checkstyle.xml</configLocation>
+                            <failsOnError>true</failsOnError>
+                            <consoleOutput>true</consoleOutput>
+                            <sourceDirectories>
+                                <sourceDirectory>src/main/java</sourceDirectory>
+                                <sourceDirectory>src/test/java</sourceDirectory>
+                            </sourceDirectories>
+                            <excludes>**/module-info.java</excludes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- Bound here (not only under the "release" profile) so a plain
+                 `mvn verify` surfaces a Javadoc regression on every local build
+                 and in normal CI — not just the next time someone cuts a
+                 release, months after the offending PR merged (see the 0.12
+                 CHANGELOG entry). failOnError/failOnWarnings are set on this
+                 plugin's pluginManagement configuration above. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>attach-javadocs</id>
+                        <goals>
+                            <goal>jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 
-	<profiles>
-		<profile>
-			<id>release</id>
-			<build>
-				<plugins>
-					<plugin>
-						<groupId>org.apache.maven.plugins</groupId>
-						<artifactId>maven-source-plugin</artifactId>
-						<executions>
-							<execution>
-								<id>attach-sources</id>
-								<goals>
-									<goal>jar-no-fork</goal>
-								</goals>
-							</execution>
-						</executions>
-					</plugin>
-					<plugin>
-						<groupId>org.apache.maven.plugins</groupId>
-						<artifactId>maven-gpg-plugin</artifactId>
-						<executions>
-							<execution>
-								<id>sign-artifacts</id>
-								<phase>verify</phase>
-								<goals>
-									<goal>sign</goal>
-								</goals>
-								<configuration>
-									<gpgArguments>
-										<arg>--pinentry-mode</arg>
-										<arg>loopback</arg>
-									</gpgArguments>
-								</configuration>
-							</execution>
-						</executions>
-					</plugin>
-					<plugin>
-						<groupId>org.sonatype.central</groupId>
-						<artifactId>central-publishing-maven-plugin</artifactId>
-						<extensions>true</extensions>
-						<configuration>
-							<publishingServerId>central</publishingServerId>
-							<autoPublish>true</autoPublish>
-							<waitUntil>published</waitUntil>
-						</configuration>
-					</plugin>
-				</plugins>
-			</build>
-		</profile>
-		<profile>
-			<!-- Activated in CI: mvn verify -P coverage -->
-			<id>coverage</id>
-			<build>
-				<plugins>
-					<plugin>
-						<groupId>org.jacoco</groupId>
-						<artifactId>jacoco-maven-plugin</artifactId>
-						<executions>
-							<execution>
-								<id>prepare-agent</id>
-								<goals>
-									<goal>prepare-agent</goal>
-								</goals>
-							</execution>
-							<execution>
-								<id>report</id>
-								<phase>verify</phase>
-								<goals>
-									<goal>report</goal>
-								</goals>
-							</execution>
-						</executions>
-					</plugin>
-				</plugins>
-			</build>
-		</profile>
-		<!-- Local-dev convenience: auto-activate the one classifier matching the
-		     host running the build, so a plain `mvn compile`/`mvn test` only
-		     cross-compiles RocksDB once instead of for all 5 targets. See the
-		     skip.native.* property defaults above. `name`/`arch` match against
-		     the os.name/os.arch system properties; `family=unix` also matches
-		     Mac OS X in Maven's own os-activation logic, so Linux uses an
-		     explicit name check instead to stay unambiguous. -->
-		<profile>
-			<id>host-osx-aarch64</id>
-			<activation>
-				<os>
-					<family>mac</family>
-					<arch>aarch64</arch>
-				</os>
-			</activation>
-			<properties>
-				<skip.native.osx-aarch64>false</skip.native.osx-aarch64>
-			</properties>
-		</profile>
-		<profile>
-			<id>host-linux-x86_64</id>
-			<activation>
-				<os>
-					<name>linux</name>
-					<arch>amd64</arch>
-				</os>
-			</activation>
-			<properties>
-				<skip.native.linux-x86_64>false</skip.native.linux-x86_64>
-			</properties>
-		</profile>
-		<profile>
-			<id>host-linux-aarch64</id>
-			<activation>
-				<os>
-					<name>linux</name>
-					<arch>aarch64</arch>
-				</os>
-			</activation>
-			<properties>
-				<skip.native.linux-aarch64>false</skip.native.linux-aarch64>
-			</properties>
-		</profile>
-		<profile>
-			<id>host-windows-x86_64</id>
-			<activation>
-				<os>
-					<family>windows</family>
-					<arch>amd64</arch>
-				</os>
-			</activation>
-			<properties>
-				<skip.native.windows-x86_64>false</skip.native.windows-x86_64>
-			</properties>
-		</profile>
-		<profile>
-			<id>host-windows-aarch64</id>
-			<activation>
-				<os>
-					<family>windows</family>
-					<arch>aarch64</arch>
-				</os>
-			</activation>
-			<properties>
-				<skip.native.windows-aarch64>false</skip.native.windows-aarch64>
-			</properties>
-		</profile>
-		<!-- CI/release: build every classifier regardless of host, e.g.
-		     `mvn verify -Pall-natives`. -->
-		<profile>
-			<id>all-natives</id>
-			<properties>
-				<skip.native.osx-aarch64>false</skip.native.osx-aarch64>
-				<skip.native.linux-x86_64>false</skip.native.linux-x86_64>
-				<skip.native.linux-aarch64>false</skip.native.linux-aarch64>
-				<skip.native.windows-x86_64>false</skip.native.windows-x86_64>
-				<skip.native.windows-aarch64>false</skip.native.windows-aarch64>
-			</properties>
-		</profile>
-	</profiles>
+    <profiles>
+        <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>attach-sources</id>
+                                <goals>
+                                    <goal>jar-no-fork</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>sign-artifacts</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                                <configuration>
+                                    <gpgArguments>
+                                        <arg>--pinentry-mode</arg>
+                                        <arg>loopback</arg>
+                                    </gpgArguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <publishingServerId>central</publishingServerId>
+                            <autoPublish>true</autoPublish>
+                            <waitUntil>published</waitUntil>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <!-- Activated in CI: mvn verify -P coverage -->
+            <id>coverage</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>prepare-agent</id>
+                                <goals>
+                                    <goal>prepare-agent</goal>
+                                </goals>
+                            </execution>
+                            <execution>
+                                <id>report</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>report</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Local-dev convenience: auto-activate the one classifier matching the
+             host running the build, so a plain `mvn compile`/`mvn test` only
+             cross-compiles RocksDB once instead of for all 5 targets. See the
+             skip.native.* property defaults above. `name`/`arch` match against
+             the os.name/os.arch system properties; `family=unix` also matches
+             Mac OS X in Maven's own os-activation logic, so Linux uses an
+             explicit name check instead to stay unambiguous. -->
+        <profile>
+            <id>host-osx-aarch64</id>
+            <activation>
+                <os>
+                    <family>mac</family>
+                    <arch>aarch64</arch>
+                </os>
+            </activation>
+            <properties>
+                <skip.native.osx-aarch64>false</skip.native.osx-aarch64>
+            </properties>
+        </profile>
+        <profile>
+            <id>host-linux-x86_64</id>
+            <activation>
+                <os>
+                    <name>linux</name>
+                    <arch>amd64</arch>
+                </os>
+            </activation>
+            <properties>
+                <skip.native.linux-x86_64>false</skip.native.linux-x86_64>
+            </properties>
+        </profile>
+        <profile>
+            <id>host-linux-aarch64</id>
+            <activation>
+                <os>
+                    <name>linux</name>
+                    <arch>aarch64</arch>
+                </os>
+            </activation>
+            <properties>
+                <skip.native.linux-aarch64>false</skip.native.linux-aarch64>
+            </properties>
+        </profile>
+        <profile>
+            <id>host-windows-x86_64</id>
+            <activation>
+                <os>
+                    <family>windows</family>
+                    <arch>amd64</arch>
+                </os>
+            </activation>
+            <properties>
+                <skip.native.windows-x86_64>false</skip.native.windows-x86_64>
+            </properties>
+        </profile>
+        <profile>
+            <id>host-windows-aarch64</id>
+            <activation>
+                <os>
+                    <family>windows</family>
+                    <arch>aarch64</arch>
+                </os>
+            </activation>
+            <properties>
+                <skip.native.windows-aarch64>false</skip.native.windows-aarch64>
+            </properties>
+        </profile>
+        <!-- CI/release: build every classifier regardless of host, e.g.
+             `mvn verify -Pall-natives`. -->
+        <profile>
+            <id>all-natives</id>
+            <properties>
+                <skip.native.osx-aarch64>false</skip.native.osx-aarch64>
+                <skip.native.linux-x86_64>false</skip.native.linux-x86_64>
+                <skip.native.linux-aarch64>false</skip.native.linux-aarch64>
+                <skip.native.windows-x86_64>false</skip.native.windows-x86_64>
+                <skip.native.windows-aarch64>false</skip.native.windows-aarch64>
+            </properties>
+        </profile>
+    </profiles>
 </project>

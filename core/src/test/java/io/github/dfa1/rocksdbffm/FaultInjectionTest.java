@@ -25,32 +25,32 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 @DisabledOnOs(OS.WINDOWS)
 class FaultInjectionTest {
 
-	private static final Set<PosixFilePermission> READ_EXECUTE_ONLY = EnumSet.of(
-			PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_EXECUTE);
-	private static final Set<PosixFilePermission> READ_WRITE_EXECUTE = EnumSet.of(
-			PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE,
-			PosixFilePermission.OWNER_EXECUTE);
+    private static final Set<PosixFilePermission> READ_EXECUTE_ONLY = EnumSet.of(
+            PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_EXECUTE);
+    private static final Set<PosixFilePermission> READ_WRITE_EXECUTE = EnumSet.of(
+            PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE,
+            PosixFilePermission.OWNER_EXECUTE);
 
-	@Test
-	void flush_withReadOnlyDbDirectory_throwsRocksDBException(@TempDir Path dir) throws IOException {
-		assumeFalse("root".equals(System.getProperty("user.name")), "root bypasses POSIX permission checks");
+    @Test
+    void flush_withReadOnlyDbDirectory_throwsRocksDBException(@TempDir Path dir) throws IOException {
+        assumeFalse("root".equals(System.getProperty("user.name")), "root bypasses POSIX permission checks");
 
-		// Given
-		try (var options = Options.newOptions().setCreateIfMissing(true);
-		     var db = RocksDB.openReadWrite(dir, options);
-		     var flushOptions = FlushOptions.newFlushOptions().setWait(true)) {
-			db.put("k".getBytes(), "v".getBytes());
-			Files.setPosixFilePermissions(dir, READ_EXECUTE_ONLY);
+        // Given
+        try (var options = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, options);
+             var flushOptions = FlushOptions.newFlushOptions().setWait(true)) {
+            db.put("k".getBytes(), "v".getBytes());
+            Files.setPosixFilePermissions(dir, READ_EXECUTE_ONLY);
 
-			try {
-				// When
-				ThrowingCallable flush = () -> db.flush(flushOptions);
+            try {
+                // When
+                ThrowingCallable flush = () -> db.flush(flushOptions);
 
-				// Then
-				assertThatThrownBy(flush).isInstanceOf(RocksDBException.class);
-			} finally {
-				Files.setPosixFilePermissions(dir, READ_WRITE_EXECUTE);
-			}
-		}
-	}
+                // Then
+                assertThatThrownBy(flush).isInstanceOf(RocksDBException.class);
+            } finally {
+                Files.setPosixFilePermissions(dir, READ_WRITE_EXECUTE);
+            }
+        }
+    }
 }

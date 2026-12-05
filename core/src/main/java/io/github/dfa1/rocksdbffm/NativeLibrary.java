@@ -28,121 +28,121 @@ import java.util.HexFormat;
 /// `docs/how-to.md`.
 public class NativeLibrary {
 
-	private static final Linker LINKER = Linker.nativeLinker();
-	private static final SymbolLookup LIB = SymbolLookup.libraryLookup(resolveLibPath(), Arena.ofAuto());
+    private static final Linker LINKER = Linker.nativeLinker();
+    private static final SymbolLookup LIB = SymbolLookup.libraryLookup(resolveLibPath(), Arena.ofAuto());
 
-	/// Creates a downcall handle for the symbol `name` of the bundled `librocksdb`, the only library this project binds
-	/// (never libc: see `AGENTS.md`, "No C `malloc`"). Meant for a `private static final` `MH_` field: a missing
-	/// symbol fails class initialization.
-	///
-	/// @param name    the C symbol, as declared in `rocksdb/c.h`
-	/// @param fd      the native signature of `name`
-	/// @param options linker options, e.g. `Linker.Option.critical(...)` for a pure accessor that cannot block
-	/// @return a handle invoking `name`
-	/// @throws UnsatisfiedLinkError if `librocksdb` does not export `name`
-	static MethodHandle downcall(String name, FunctionDescriptor fd, Linker.Option... options) {
-		return LINKER.downcallHandle(
-				LIB.find(name).orElseThrow(() ->
-						                           new UnsatisfiedLinkError("Symbol not found: " + name)),
-				fd, options);
-	}
+    /// Creates a downcall handle for the symbol `name` of the bundled `librocksdb`, the only library this project binds
+    /// (never libc: see `AGENTS.md`, "No C `malloc`"). Meant for a `private static final` `MH_` field: a missing
+    /// symbol fails class initialization.
+    ///
+    /// @param name    the C symbol, as declared in `rocksdb/c.h`
+    /// @param fd      the native signature of `name`
+    /// @param options linker options, e.g. `Linker.Option.critical(...)` for a pure accessor that cannot block
+    /// @return a handle invoking `name`
+    /// @throws UnsatisfiedLinkError if `librocksdb` does not export `name`
+    static MethodHandle downcall(String name, FunctionDescriptor fd, Linker.Option... options) {
+        return LINKER.downcallHandle(
+                LIB.find(name).orElseThrow(() ->
+                                                   new UnsatisfiedLinkError("Symbol not found: " + name)),
+                fd, options);
+    }
 
-	/// Creates a global-lifetime upcall stub for the private static method `name` of the calling class, whose Java
-	/// signature is derived from `fd`. Meant for a field initializer of a callback host: a method that does not match
-	/// `fd` fails class initialization.
-	///
-	/// @param name name of the static method to expose to native code
-	/// @param fd   the native signature the stub presents
-	/// @return the stub's native entry point, valid for the life of the JVM
-	static MemorySegment upcall(String name, FunctionDescriptor fd) {
-		Class<?> host = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).getCallerClass();
-		try {
-			MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(host, MethodHandles.lookup());
-			return LINKER.upcallStub(lookup.findStatic(host, name, fd.toMethodType()), fd, Arena.global());
-		} catch (ReflectiveOperationException e) {
-			throw new ExceptionInInitializerError(e);
-		}
-	}
+    /// Creates a global-lifetime upcall stub for the private static method `name` of the calling class, whose Java
+    /// signature is derived from `fd`. Meant for a field initializer of a callback host: a method that does not match
+    /// `fd` fails class initialization.
+    ///
+    /// @param name name of the static method to expose to native code
+    /// @param fd   the native signature the stub presents
+    /// @return the stub's native entry point, valid for the life of the JVM
+    static MemorySegment upcall(String name, FunctionDescriptor fd) {
+        Class<?> host = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).getCallerClass();
+        try {
+            MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(host, MethodHandles.lookup());
+            return LINKER.upcallStub(lookup.findStatic(host, name, fd.toMethodType()), fd, Arena.global());
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
 
-	private static Path resolveLibPath() {
-		String classifier = classifier();
-		String ext;
-		if (classifier.startsWith("osx")) {
-			ext = "dylib";
-		} else if (classifier.startsWith("windows")) {
-			ext = "dll";
-		} else {
-			ext = "so";
-		}
-		String resource = "/native/" + classifier + "/librocksdb." + ext;
+    private static Path resolveLibPath() {
+        String classifier = classifier();
+        String ext;
+        if (classifier.startsWith("osx")) {
+            ext = "dylib";
+        } else if (classifier.startsWith("windows")) {
+            ext = "dll";
+        } else {
+            ext = "so";
+        }
+        String resource = "/native/" + classifier + "/librocksdb." + ext;
 
-		try (InputStream in = RocksDB.class.getResourceAsStream(resource)) {
-			if (in == null) {
-				throw new UnsatisfiedLinkError("No bundled RocksDB library found for platform " + classifier);
-			}
-			return extract(in.readAllBytes(), ext);
-		} catch (IOException e) {
-			throw new UnsatisfiedLinkError("Failed to extract bundled RocksDB: " + e.getMessage());
-		}
-	}
+        try (InputStream in = RocksDB.class.getResourceAsStream(resource)) {
+            if (in == null) {
+                throw new UnsatisfiedLinkError("No bundled RocksDB library found for platform " + classifier);
+            }
+            return extract(in.readAllBytes(), ext);
+        } catch (IOException e) {
+            throw new UnsatisfiedLinkError("Failed to extract bundled RocksDB: " + e.getMessage());
+        }
+    }
 
-	/// Extracts to a content-addressed path under the system temp directory
-	/// instead of a fresh `Files.createTempFile` + `deleteOnExit()` per run: on
-	/// Windows, a loaded DLL stays locked for the life of the process, so
-	/// `deleteOnExit()` silently fails and every run leaks a copy. Hashing the
-	/// bytes means repeated runs of the same version reuse the same file (no
-	/// copy, nothing to delete), while an upgrade gets a fresh path instead of
-	/// colliding with a copy a concurrently running older process still holds
-	/// open.
-	private static Path extract(byte[] bytes, String ext) throws IOException {
-		Path target = Path.of(System.getProperty("java.io.tmpdir"), "rocksdbffm-" + sha256(bytes) + "." + ext);
-		if (Files.isRegularFile(target) && Files.size(target) == bytes.length) {
-			return target;
-		}
+    /// Extracts to a content-addressed path under the system temp directory
+    /// instead of a fresh `Files.createTempFile` + `deleteOnExit()` per run: on
+    /// Windows, a loaded DLL stays locked for the life of the process, so
+    /// `deleteOnExit()` silently fails and every run leaks a copy. Hashing the
+    /// bytes means repeated runs of the same version reuse the same file (no
+    /// copy, nothing to delete), while an upgrade gets a fresh path instead of
+    /// colliding with a copy a concurrently running older process still holds
+    /// open.
+    private static Path extract(byte[] bytes, String ext) throws IOException {
+        Path target = Path.of(System.getProperty("java.io.tmpdir"), "rocksdbffm-" + sha256(bytes) + "." + ext);
+        if (Files.isRegularFile(target) && Files.size(target) == bytes.length) {
+            return target;
+        }
 
-		Path staging = Files.createTempFile(target.getParent(), "librocksdb-", "." + ext);
-		try {
-			Files.write(staging, bytes);
-			try {
-				Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-			} catch (IOException e) {
-				// Another process already extracted (and is holding open) the same
-				// content-addressed path; its content is byte-for-byte identical by
-				// construction, so falling back to it is safe.
-				if (!Files.isRegularFile(target)) {
-					throw e;
-				}
-			}
-		} finally {
-			Files.deleteIfExists(staging);
-		}
-		return target;
-	}
+        Path staging = Files.createTempFile(target.getParent(), "librocksdb-", "." + ext);
+        try {
+            Files.write(staging, bytes);
+            try {
+                Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                // Another process already extracted (and is holding open) the same
+                // content-addressed path; its content is byte-for-byte identical by
+                // construction, so falling back to it is safe.
+                if (!Files.isRegularFile(target)) {
+                    throw e;
+                }
+            }
+        } finally {
+            Files.deleteIfExists(staging);
+        }
+        return target;
+    }
 
-	static String sha256(byte[] bytes) {
-		try {
-			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-		} catch (NoSuchAlgorithmException e) {
-			throw new IllegalStateException("SHA-256 not available", e);
-		}
-	}
+    static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
+    }
 
-	static String classifier() {
-		String os = System.getProperty("os.name", "").toLowerCase();
-		String arch = System.getProperty("os.arch", "").toLowerCase();
-		String osName;
-		if (os.contains("mac")) {
-			osName = "osx";
-		} else if (os.contains("win")) {
-			osName = "windows";
-		} else {
-			osName = "linux";
-		}
-		String archName = (arch.equals("aarch64") || arch.equals("arm64")) ? "aarch64" : "x86_64";
-		return osName + "-" + archName;
-	}
+    static String classifier() {
+        String os = System.getProperty("os.name", "").toLowerCase();
+        String arch = System.getProperty("os.arch", "").toLowerCase();
+        String osName;
+        if (os.contains("mac")) {
+            osName = "osx";
+        } else if (os.contains("win")) {
+            osName = "windows";
+        } else {
+            osName = "linux";
+        }
+        String archName = (arch.equals("aarch64") || arch.equals("arm64")) ? "aarch64" : "x86_64";
+        return osName + "-" + archName;
+    }
 
-	private NativeLibrary() {
-		// no instances
-	}
+    private NativeLibrary() {
+        // no instances
+    }
 }

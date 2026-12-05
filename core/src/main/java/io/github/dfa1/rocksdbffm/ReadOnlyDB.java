@@ -12,10 +12,10 @@ import java.lang.foreign.MemorySegment;
 /// }
 /// ```
 public final class ReadOnlyDB extends NativeDB
-		implements RocksDBReadOperations, RocksDBMonitoringOperations, RocksDBTracingOperations {
+        implements RocksDBReadOperations, RocksDBMonitoringOperations, RocksDBTracingOperations {
 
-	ReadOnlyDB(MemorySegment ptr) {
-		super(ptr);
-	}
+    ReadOnlyDB(MemorySegment ptr) {
+        super(ptr);
+    }
 
 }

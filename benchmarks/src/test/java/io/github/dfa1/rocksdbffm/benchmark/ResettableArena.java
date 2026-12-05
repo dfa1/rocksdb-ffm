@@ -17,38 +17,38 @@ import java.lang.foreign.MemorySegment;
 /// initialized (`NativeCalls.errHolder` writes `NULL` itself).
 final class ResettableArena implements Arena {
 
-	private final Arena backing;
-	private final MemorySegment block;
-	private long offset;
+    private final Arena backing;
+    private final MemorySegment block;
+    private long offset;
 
-	ResettableArena(long capacity) {
-		backing = Arena.ofConfined();
-		block = backing.allocate(capacity, 16);
-	}
+    ResettableArena(long capacity) {
+        backing = Arena.ofConfined();
+        block = backing.allocate(capacity, 16);
+    }
 
-	/// Rewinds to the start of the block, logically freeing everything handed out so far.
-	void reset() {
-		offset = 0;
-	}
+    /// Rewinds to the start of the block, logically freeing everything handed out so far.
+    void reset() {
+        offset = 0;
+    }
 
-	@Override
-	public MemorySegment allocate(long byteSize, long byteAlignment) {
-		long start = (offset + byteAlignment - 1) & -byteAlignment;
-		long end = start + byteSize;
-		if (end > block.byteSize()) {
-			throw new IllegalStateException("ResettableArena exhausted: missing reset()?");
-		}
-		offset = end;
-		return block.asSlice(start, byteSize, byteAlignment);
-	}
+    @Override
+    public MemorySegment allocate(long byteSize, long byteAlignment) {
+        long start = (offset + byteAlignment - 1) & -byteAlignment;
+        long end = start + byteSize;
+        if (end > block.byteSize()) {
+            throw new IllegalStateException("ResettableArena exhausted: missing reset()?");
+        }
+        offset = end;
+        return block.asSlice(start, byteSize, byteAlignment);
+    }
 
-	@Override
-	public MemorySegment.Scope scope() {
-		return backing.scope();
-	}
+    @Override
+    public MemorySegment.Scope scope() {
+        return backing.scope();
+    }
 
-	@Override
-	public void close() {
-		backing.close();
-	}
+    @Override
+    public void close() {
+        backing.close();
+    }
 }

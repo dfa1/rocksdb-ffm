@@ -20,10 +20,10 @@ package io.github.dfa1.rocksdbffm;
 /// @param sequenceNumber sequence number of the first transaction in the batch
 /// @param writeBatch the batch; caller must close it when done
 public record WalBatchResult(SequenceNumber sequenceNumber, WriteBatch writeBatch)
-		implements AutoCloseable {
+        implements AutoCloseable {
 
-	@Override
-	public void close() {
-		writeBatch.close();
-	}
+    @Override
+    public void close() {
+        writeBatch.close();
+    }
 }
