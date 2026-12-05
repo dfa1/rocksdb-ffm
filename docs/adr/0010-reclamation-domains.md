@@ -181,6 +181,20 @@ call, so the guard dominates. ns/op:
 - The `LongAdder` pair costs 4–5 ns per call. #363's spike measured the striped counter on `main` at ~1.4 ns,
   under a different harness.
 
+The implementation (`NativeLibrary.guardedDowncall`, `SrcuDomain`: two banks of the striped counter from `main`) measured
+with `GuardedHandleBenchmark`, same JMH settings, 1 to 3 wrapper arguments. `strlen` (1 pointer), `memcmp` (2 pointers
+and a length) and `strtok_r` (3 pointers) stand in for the native call; the first pointer is the shared database.
+ns/op, hand-written / guarded handle (no guard in brackets):
+
+| Threads | 1 wrapper | 2 wrappers | 3 wrappers |
+|--:|--:|--:|--:|
+| 1 | 5.00 / 4.84 (3.13) | 5.19 / 5.03 (3.19) | 5.49 / 5.39 (3.76) |
+| 8 | 5.68 / 5.34 (3.36) | 5.81 / 5.65 (3.64) | 6.43 / 6.43 (4.35) |
+| 18 | 6.35 / 6.04 (3.74) | 6.90 / 6.64 (4.21) | 7.78 / 7.53 (5.08) |
+
+- The guarded handle is never slower than the hand-written guard, at any arity or thread count.
+- The striped counter's guard costs about 2 ns per call, against 4 to 5 ns for the `LongAdder` pair above.
+
 A correctness check of the guarded handle, with a slow Java method standing in for the downcall:
 
 - a grace period waits for a call already inside;
