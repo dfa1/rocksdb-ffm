@@ -55,54 +55,88 @@ end under steady load.
 ### Domains
 
 A **domain** decides when a native object can be freed. It has two operations, `int enter()` and `exit(int)`,
-and a grace-period wait: `synchronize()` returns once every call that entered before it has exited.
+and a grace-period wait: `synchronize()` returns once every call that entered before it has exited. `Domain` is a
+sealed interface with two final implementations.
 
-- Each **database** has an SRCU domain: two banks and a bank index. `synchronize()` flips the index and waits for
+- Each **database** has an `SrcuDomain`: two banks and a bank index. `synchronize()` flips the index and waits for
   the old bank to drain. New calls go to the other bank, so they never delay it. Each bank is the striped counter
-  `NativeDB` uses today (#362): an `AtomicLongArray` of 64 padded stripes picked by thread id. A thread enters and
+  `NativeDB` used before (#362): an `AtomicLongArray` of 64 padded stripes picked by thread id. A thread enters and
   exits on the same stripe, so no stripe ever goes negative and the sum cannot read zero while a call is in flight.
   SRCU's own banks are sharded the same way, per CPU.
-- Each **child that receives calls** (`RocksIterator`, `Transaction`, `WalIterator`, `Checkpoint`, `ReadBatch`) has
-  a single-counter domain. These objects are not shared across threads in normal use, and their own close stops
-  new calls before waiting, so one bank is enough.
+- Each **child that receives calls** (`Transaction`, `RocksIterator`, `WalIterator`, `Checkpoint`, `Replayer`) has a
+  `ChildDomain`: the same two-bank scheme with one plain counter per bank (two `int` fields updated through `VarHandle`s), no striping.
+  These objects are not shared across threads in normal use, so there is nothing to stripe, and the per-instance cost is
+  about what `RocksIterator`'s single in-flight counter was. A child's close waits only on its own domain, so closing
+  an iterator never waits for an unrelated long call on the database.
+- `ReadBatch` is neither: it is confined to one thread, so its own close cannot race its calls, and it holds no
+  pointer of its own. Its calls enter the database's domain.
 
 Objects that are only ever passed as arguments (column family handles, snapshots) have no domain of their own.
-They belong to their database's domain.
+They belong to their database's domain, and to the domains of the children whose calls take them along (below).
 
 ### Guarded downcall handles
 
 `NativeLibrary` builds the guard into the `MethodHandle`. A guarded handle takes the wrapper objects
 (`NativeDB`, `ColumnFamilyHandle`, `ReadOptions`, ...) instead of raw `MemorySegment` pointers, and runs, in order:
 
-1. `token = receiver.domain().enter()`, where the receiver is the first argument;
-2. `ptr()` on every wrapper argument, so each pointer is read inside the section and a closed object throws
+1. `token = receiver.domain().enter()`, where the receiver is the first wrapper that has a domain: usually the first
+   argument, but `BackupEngine.createNewBackup` takes the engine (no domain) and then the database;
+2. the pointer accessor of every wrapper, so each pointer is read inside the section and a closed object throws
    `IllegalStateException` here;
 3. the downcall;
 4. `exit(token)` in a `finally`.
 
 It is assembled with `foldArguments`, `filterArguments` and `tryFinally` and held in a `private static final`
-field, so the JIT inlines it like the plain handle. A call site has no pointer to pass, so it cannot skip the
-guard, and no CI check is needed to find one that did.
+field, so the JIT inlines it like the plain handle. The receiver's concrete domain class (`SrcuDomain` or `ChildDomain`)
+is resolved when the handle is built, never through the `Domain` interface, so the hot path stays monomorphic. A call
+site has no pointer to pass, so it cannot skip the guard, and no CI check is needed to find one that did.
+
+**Receiver pointers are named, not guessed.** Which pointer a symbol takes from its receiver is a fact about the symbol,
+and a class does not determine it: a `TransactionDB` is both the owner of a `rocksdb_transactiondb_t*` and the holder
+of the base `rocksdb_t*` that every shared `rocksdb_*` call takes. So the declaration says it:
+
+```java
+private static final MethodHandle MH_PUT_CF = NativeLibrary.guardedDowncall(
+    "rocksdb_put_cf", FunctionDescriptor.ofVoid(...), Receiver.BASE_DB, NativeDB.class, WriteOptions.class, ColumnFamilyHandle.class
+);
+```
+
+`Receiver.BASE_DB` reads `dbPtr()` (the shared `rocksdb_t*`: every `rocksdb_*` call on any database type);
+`Receiver.OWN` reads `ptr()` (a `rocksdb_transactiondb_*` call on a `TransactionDB`, any call on a child that receives
+calls). Of the other wrappers, `ReadOptions` is read through `readPtr()`, which also checks that its snapshot is still open,
+and every other through `ptr()`. `CheckPrototypes` requires the `Receiver` argument and checks the wrapper classes
+against the descriptor.
 
 A scoped zero-copy read (a pinned value or an iterator entry handed to a `Mapper`) needs the section to stay open
-until the `Mapper` returns, not only for the downcall. Those few sites enter and exit their domain explicitly.
+until the `Mapper` returns, not only for the downcall. So does a call that creates a child (an iterator, a snapshot,
+a column family handle, a transaction, a checkpoint): the section must span the child's registration with its owner,
+or a close that sweeps the children between the downcall and the registration would leak it. Those sites enter and
+exit their domain explicitly, with a one-line comment saying why. `RocksIterator` keeps its own enter and exit too,
+because it records the calling thread on every call for its `Mapper` check, which a handle built from combinators
+cannot do; only its counter became a `ChildDomain`.
 
 ### Closing is retiring
 
 `close()` swaps the pointer to NULL, as today, so new calls throw. It then waits for a grace period before the
 native destroy:
 
-- a **database** waits on its own domain, after releasing its children: still synchronous, because a reopen right
-  after `close()` needs the directory lock;
-- a **child that receives calls** waits on its own domain;
-- a **column family handle or snapshot** waits on its database's domain. This fixes #380 without a counter per
-  handle: the drop waits only for calls that started before it.
+- a **database** waits on its own domain, then releases its children, still synchronously because a reopen right
+  after `close()` needs the directory lock. The children that receive calls go first, each waiting for its own calls;
+  only then the objects that are merely passed as arguments (column family handles, snapshots). A call on a child may
+  still be using one, and destroying it first would free it under that call;
+- a **child that receives calls** waits on its own domain only;
+- a **column family handle or snapshot** is retired through its owner: it waits on the database's domain **and** on the
+  domain of every live child registered under it, transitively (a transaction's iterator is a child of the
+  transaction, not of the database). The calls on a child enter the child's domain, not the database's, yet they pass the
+  handle along, so the database's domain alone would not cover them. A snapshot taken from a transaction also waits on
+  the owners above it. This fixes #380 without a counter per handle: the drop waits only for calls that started before it.
 
 ### Rules
 
 - Never wait for a grace period from inside a read-side section of the same domain: the classic RCU rule. This is
   the existing ban on closing a database from inside a callback (`CALLBACK_HOSTS`) and on releasing an iterator's
-  owner from inside its `Mapper` (`refuseFromInsideAMapper`). Both checks stay.
+  owner from inside its `Mapper` (`refuseFromInsideAMapper`). Both checks stay, and the callback check now also guards
+  `dropColumnFamily` and releasing a `Snapshot`.
 - Objects that belong to no database (`ReadOptions`, `WriteOptions`, `Options`, ...) stay outside any domain. Closing
   one while another thread passes it to a call remains unsupported and documented, as #363 decided. A process-wide
   domain could cover them later.
@@ -113,8 +147,9 @@ native destroy:
 |:--|:--|
 | `NativeDB.enter()`/`exit()`/`awaitInFlightCalls()` at each call site | **Replaced** by guarded handles and the database's domain |
 | The striped in-flight counter (`AtomicLongArray`, 64 padded stripes) | **Kept, moved**: it becomes one bank of the database's domain, two per database |
+| Open-coded `NativeDB.enter()`/`exit()` sections | **Kept where the section must outlive the downcall**: pinned values handed to a `Mapper`, and the calls that create a child. Everything else is a guarded handle |
 | The two-`LongAdder` counter (`longadder-inflight` branch) | **Dropped**, unless a same-harness benchmark shows it beats the striped counter: the spike measured it at 4–5 ns per call |
-| `RocksIterator`'s hand-written `inFlight` counter | **Replaced** by its single-counter domain. `lastCaller`/`inUseByCurrentThread` stay, for the `Mapper` check |
+| `RocksIterator`'s hand-written `inFlight` counter | **Replaced** by a `ChildDomain`. `lastCaller`/`inUseByCurrentThread` stay, for the `Mapper` check, so its calls stay hand-written |
 | Per-handle counter or deferred destroy for #380 | **Not needed**: the drop retires the handle into the database's domain |
 | CI check for unguarded call sites | **Not needed**: there is no pointer to pass |
 | `NativeObject`'s atomic pointer swap and idempotent `close()` | **Stays**: it is the first half of retiring |
@@ -135,11 +170,28 @@ Domains make *freeing* safe. These crash classes remain, each needing its own fi
 | Bypassing the guard with a raw pointer | `NativeObject.ptr()` and `dbPtr()` are public, so user code can hand a pointer to its own downcall | Make them package-private once no capability interface needs them (see #290) |
 | A native call made in a state where RocksDB's behavior is undefined | `key()` on an invalid iterator; `WalIterator.getBatch()` twice (#152) | Java-side state checks, per class |
 | Binding bugs | A wrong `FunctionDescriptor` or `size_t`; reading past a native array (#147, #148) | `CheckPrototypes`, `CheckEnums`, PIT, tests |
-| An exception escaping an upcall | Any callback without a `catch (Throwable)`: the JVM terminates | Wrap every upcall stub in one `catchException` inside `NativeLibrary.upcall` |
+| An exception escaping an upcall | Any callback without a `catch (Throwable)`: the JVM terminates | **Done**: `NativeLibrary.upcall` wraps every stub in one `catchException` that logs at ERROR and returns zero. Targets that have a better fallback keep their own catch |
 | RocksDB aborting the process | A failed assertion, `std::terminate` on an exception that crosses `db/c.cc`, corruption handling | Out of reach of an in-process library |
 
 Zero-copy views handed to a `Mapper` are not on this list: they are scoped to an arena closed when the `Mapper`
 returns, so a retained view throws instead of reading freed memory.
+
+### Where the migration stands
+
+Call sites that pass a pointer owned by a database or a child, after the migration:
+
+| Kind | Count | Where |
+|:--|--:|:--|
+| Guarded handles (`NativeLibrary.guardedDowncall`) | 79 | the read, write, compaction, tracing and monitoring bindings; `TransactionDB`; `Transaction`; `WalIterator`; `Checkpoint`; `LiveFiles`; `LiveFilesStorageInfo`; `SecondaryDB`; `BackupEngine` |
+| Explicit sections: pinned values handed to a `Mapper`, or copied out | 30 | the read bindings (4), `TransactionDB` (9), `Transaction` (14), `ReadBatch` (3) |
+| Explicit sections: a call that creates a child | 15 | iterators, snapshots, WAL iterators, column family handles (`createCf`, `TtlDB`, `TransactionDB`), transactions, checkpoints, replayers |
+| Explicit sections: `Replayer`, which checks a list of column family handles inside the section | 3 | `prepare`, `replay`, `getHeaderTimestamp` |
+| `RocksIterator`, which records its calling thread on every call | 21 | its own enter and exit, on its `ChildDomain` |
+
+Before, about 90 call sites were unguarded, `TransactionDB`, `Transaction`, `ReadBatch`, `Checkpoint`, `Replayer`,
+`WalIterator`, `put(Arena, ...)`, `write(Arena, ...)`, `ingestExternalFile`, `createColumnFamily`, `getSnapshot` and
+the monitoring and tracing calls among them. None is left. `RocksDB.open*` still reads `dbPtr()` once, right after the
+open, before any other thread can hold the database.
 
 ## Consequences
 

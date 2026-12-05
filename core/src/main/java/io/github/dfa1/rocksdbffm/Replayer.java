@@ -61,11 +61,31 @@ public final class Replayer extends NativeObjectChild {
     /// [NativeDB#removeColumnFamily(ColumnFamilyHandle)] frees when one is dropped.
     private final List<ColumnFamilyHandle> columnFamilies;
 
+    /// The calls in flight on this replayer, so a close from another thread (its own, or its database's sweep) waits for
+    /// a replay instead of destroying the replayer under it.
+    private final ChildDomain domain;
+
     private Replayer(NativeObjectParent owningDb, List<ColumnFamilyHandle> columnFamilies, MemorySegment ptr) {
         super(ptr);
+        this.domain = new ChildDomain();
         this.columnFamilies = columnFamilies;
         // The database trace records are replayed into; the replayer keeps raw pointers to it.
         childOf(owningDb);
+    }
+
+    /// @return the domain the calls on this replayer count in
+    ChildDomain domain() {
+        return domain;
+    }
+
+    @Override
+    Domain callDomain() {
+        return domain;
+    }
+
+    @Override
+    void awaitCalls() {
+        domain.synchronize();
     }
 
     /// Returns [#ptr()] for a call that replays into the column families, after checking that none was dropped.
@@ -105,6 +125,10 @@ public final class Replayer extends NativeObjectChild {
     /// @return a new [Replayer]; caller must close it
     public static Replayer create(RocksDBWriteOperations db, Path tracePath, List<ColumnFamilyHandle> cfs, Env env,
             EnvOptions envOptions) {
+        // Explicit section, not a guarded handle: it spans the replayer's registration as a child, so a close cannot sweep
+        // the children between the downcall and the registration and leak it.
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment cfArr = arena.allocate(ValueLayout.ADDRESS, cfs.size());
@@ -113,11 +137,13 @@ public final class Replayer extends NativeObjectChild {
             }
             MemorySegment pathSeg = arena.allocateFrom(tracePath.toString());
             MemorySegment ptr = (MemorySegment) MH_CREATE.invokeExact(
-                    db.dbPtr(), cfArr, (long) cfs.size(), env.ptr(), envOptions.ptr(), pathSeg, err);
+                    guard.dbPtr(), cfArr, (long) cfs.size(), env.ptr(), envOptions.ptr(), pathSeg, err);
             NativeCalls.checkError(err);
-            return new Replayer((NativeObjectParent) db, List.copyOf(cfs), ptr);
+            return new Replayer(guard, List.copyOf(cfs), ptr);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("Replayer.create failed", t);
+        } finally {
+            guard.exit(token);
         }
     }
 
@@ -126,12 +152,16 @@ public final class Replayer extends NativeObjectChild {
     ///
     /// @throws IllegalStateException if this replayer is closed or one of its column families was dropped
     public void prepare() {
+        // Explicit section, not a guarded handle: openPtr() must check the column families inside it, and they are a list.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_PREPARE.invokeExact(openPtr(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("prepare failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -140,8 +170,14 @@ public final class Replayer extends NativeObjectChild {
     ///
     /// @return capture start time
     public Instant getHeaderTimestamp() {
-        long micros = NativeFields.getLong(MH_GET_HEADER_TIMESTAMP, ptr());
-        return Instant.EPOCH.plus(micros, ChronoUnit.MICROS);
+        // Explicit section: NativeFields reads the pointer it is given, so it must be read inside a section.
+        int token = domain.enter();
+        try {
+            long micros = NativeFields.getLong(MH_GET_HEADER_TIMESTAMP, ptr());
+            return Instant.EPOCH.plus(micros, ChronoUnit.MICROS);
+        } finally {
+            domain.exit(token);
+        }
     }
 
     /// Reissues every operation recorded in the trace file against the target database,
@@ -150,12 +186,16 @@ public final class Replayer extends NativeObjectChild {
     /// @param options concurrency and timing controls for playback
     /// @throws IllegalStateException if this replayer is closed or one of its column families was dropped
     public void replay(ReplayOptions options) {
+        // Explicit section, not a guarded handle: openPtr() must check the column families inside it, and they are a list.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_REPLAY.invokeExact(openPtr(), options.ptr(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("replay failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 

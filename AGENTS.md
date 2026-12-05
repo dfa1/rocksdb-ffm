@@ -262,6 +262,27 @@ type (`ReadWriteDB`, `TtlDB`, …) or its capability interface, not on `RocksDB`
   );
   ```
   Symbol name and descriptor on one indented line, `);` on its own line. A descriptor with per-argument comments may wrap its arguments, but keeps the same `downcall(` / `);` frame. Why: the prototype comment, the symbol and the descriptor sit together, and there is no second place to look for a handle's definition
+- a call that passes a pointer a `close()` on another thread can free (a database's, a transaction's, a column family
+  handle's, a snapshot's, an iterator's) uses `NativeLibrary.guardedDowncall` instead of `downcall`, so it cannot forget the
+  guard: the handle takes the wrapper objects where the C function takes pointers, enters the receiver's domain (see
+  [ADR 0010](docs/adr/0010-reclamation-domains.md)), reads each pointer inside that section and exits in a `finally`. The shape
+  `CheckPrototypes` enforces, with the receiver pointer named and the wrapper classes after the descriptor, the first
+  wrapper with a domain being the receiver:
+  ```java
+  /// `void rocksdb_put_cf(rocksdb_t* db, const rocksdb_writeoptions_t* options, rocksdb_column_family_handle_t* column_family, const char* key, size_t keylen, const char* val, size_t vallen, char** errptr);`
+  private static final MethodHandle MH_PUT_CF = NativeLibrary.guardedDowncall(
+        "rocksdb_put_cf", FunctionDescriptor.ofVoid(...), Receiver.BASE_DB, NativeDB.class, WriteOptions.class, ColumnFamilyHandle.class
+  );
+  // call site: MH_PUT_CF.invokeExact((NativeDB) db, writeOpts, cf, key, keyLen, val, valLen, err);
+  ```
+  `Receiver.BASE_DB` is the shared `rocksdb_t*` (`dbPtr()`), `Receiver.OWN` the receiver's own `ptr()` (a `rocksdb_transactiondb_*`
+  call, any call on a `Transaction`, `WalIterator`, `Checkpoint`). The wrapper classes are the exact static types the
+  call site passes. Keep plain `downcall` for static factories, destroyers, cold accessors on free-standing objects (options)
+  and for the few sites that must hold the section open past the downcall: a pinned value handed to a `Mapper` (or copied out),
+  and a call that creates a child, whose section has to span the child's registration. Those enter and exit the domain
+  explicitly (`int token = db.enter(); try { ... } finally { db.exit(token); }`) with a one-line comment saying why. Do not read
+  `ptr()`/`dbPtr()` of a database outside a guarded handle or such a section (right after an open is the one exception). A close, a column family drop or a snapshot release
+  must never run from inside a section of the domain it waits on (the callback check already refuses it).
 - a shared capability interface (`RocksDBReadOperations`, `RocksDBWriteOperations`, `RocksDBMonitoringOperations`, `RocksDBTracingOperations`, ...) never holds its own `MH_` fields directly — an interface field is implicitly `public static final`, so `private static final MethodHandle` (the rule above) cannot live on the interface itself. Instead its default methods delegate to a package-private sibling class named `<InterfaceName>Bindings` (e.g. `RocksDBTracingOperationsBindings`) that holds the `MH_` fields plus the invoke/error-handling logic. This is the shape [#131](https://github.com/dfa1/rocksdb-ffm/issues/131) used to split `RocksDB.java`'s read/write/compaction/monitoring helpers out — one `Bindings` class per capability interface, not one shared catch-all
 - don't map multiple times the same symbol from C library of rocksdb
     - try to create always a java wrapper for that (i.e. PinnableSlice)

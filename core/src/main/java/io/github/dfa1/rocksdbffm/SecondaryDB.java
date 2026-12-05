@@ -34,8 +34,8 @@ public final class SecondaryDB extends NativeDB
     // -----------------------------------------------------------------------
 
     /// `void rocksdb_try_catch_up_with_primary(rocksdb_t* db, char** errptr);`
-    private static final MethodHandle MH_CATCH_UP = NativeLibrary.downcall(
-        "rocksdb_try_catch_up_with_primary", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_CATCH_UP = NativeLibrary.guardedDowncall(
+        "rocksdb_try_catch_up_with_primary", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.BASE_DB, SecondaryDB.class
     );
 
     SecondaryDB(MemorySegment ptr) {
@@ -54,7 +54,7 @@ public final class SecondaryDB extends NativeDB
     public void tryCatchUpWithPrimary() {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_CATCH_UP.invokeExact(ptr(), err);
+            MH_CATCH_UP.invokeExact(this, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("tryCatchUpWithPrimary failed", t);

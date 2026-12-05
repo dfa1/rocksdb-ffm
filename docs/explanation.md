@@ -73,13 +73,28 @@ crashes the JVM, with no Java stack trace and no exception to catch. `NativeObje
 ([Item 4](https://dfa1.github.io/articles/ffm-design-patterns.html#item-4)). Using the object after that throws
 `IllegalStateException` instead of reading freed memory.
 
-This protects `close()` against other calls to `close()`. It does not protect `close()` against other methods running
-at the same time. Nothing stops one thread from closing an object while another thread is in the middle of `get()` or
-`put()` on it: the second thread may already have read the pointer, and the memory is freed under it. This is true for
-every `NativeObject`. Fixing it would need a lock around every native call (for example a read/write lock: each method
-takes the read lock, `close()` takes the write lock). That would slow down a library built around fast, lock-free
-calls, so it is not done. The rule for you: do not close an object while another thread may still use it. If you cannot
-be sure, add your own synchronization.
+This protects `close()` against other calls to `close()`. Closing against *other methods running at the same time* needs
+more: one thread can be in the middle of `get()` or `put()` while another closes the object, and the memory would be
+freed under the first. A lock around every native call would fix it, and would slow down a library built around fast,
+lock-free calls. So the library does what the Linux kernel does for the same problem (sleepable RCU, see
+[ADR 0010](adr/0010-reclamation-domains.md)):
+
+- A call *enters* a **domain** before it reads any pointer, and *exits* when the native call has returned. A
+  database's domain is a pair of striped counters (one per thread group, so threads do not contend); a transaction,
+  iterator, checkpoint or WAL iterator has a smaller one of its own.
+- `close()` swaps the pointer to `NULL` first, so a call that starts afterwards throws `IllegalStateException`, then
+  waits for the calls that had already entered, and only then destroys the native object. The wait is a *grace period*:
+  it ends when those calls return, and calls that start during it do not delay it, so it finishes even under steady load.
+- The guard is part of the downcall `MethodHandle` (`NativeLibrary.guardedDowncall`): the call site passes the Java
+  objects, not their pointers, so there is nothing to forget. The pointers are read inside the section.
+
+So closing a database, a transaction or an iterator while another thread uses it waits for that thread instead of
+crashing. Closing an iterator waits only for the iterator's own calls, never for an unrelated long call on the database.
+
+What is still yours to get right: an object that belongs to no database (`Options`, `ReadOptions`, `WriteOptions`, ...)
+must not be closed while another thread passes it to a call; and `close()` waits, so it must not be called from inside a
+callback this library is running on the same thread (an event listener, a merge operator, a `Mapper`): it would wait for
+itself, and it throws `IllegalStateException` instead.
 
 **Ownership transfer.** Some C functions take over a pointer. For example, after
 `rocksdb_block_based_options_set_filter_policy`, the table options will destroy the filter policy. If the Java filter
@@ -159,9 +174,9 @@ from name to handle. The map is filled by the open call and by `createColumnFami
 a child. The parent releases them before its own pointer, as described above. `close()` on a handle does nothing: a
 handle you look up by name is shared by everyone who uses that database, and closing it early would break them all.
 This is different from `makeImmortal()` (never freed) and from other children (closed by whoever holds them): a handle
-is freed exactly once, by its owner. Only `dropColumnFamily` releases one earlier. A thread still using that handle
-at that moment has the same close-versus-call problem as any other `NativeObject`. See
-[ADR 0009](adr/0009-db-owned-column-family-handles.md).
+is freed exactly once, by its owner. Only `dropColumnFamily` releases one earlier, and it waits for the calls that already
+use the handle (on the database and on its transactions and iterators) before destroying it, the same way a close waits.
+See [ADR 0009](adr/0009-db-owned-column-family-handles.md) and [ADR 0010](adr/0010-reclamation-domains.md).
 
 ### The ownership tree
 

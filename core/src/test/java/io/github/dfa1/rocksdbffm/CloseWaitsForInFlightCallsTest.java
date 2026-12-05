@@ -4,9 +4,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -332,6 +334,325 @@ class CloseWaitsForInFlightCallsTest {
             // Then -- refused before the native drop, so the column family is still there and usable
             assertThat(thrown).isInstanceOf(IllegalStateException.class);
             assertThat(db.get(cf, KEY)).isEqualTo(VALUE);
+        }
+    }
+
+    @Test
+    void transactionDbClose_waitsForADirectGetInFlightOnAnotherThread(@TempDir Path dir) throws Exception {
+        // Given -- a direct get on a TransactionDB parked inside its Mapper, holding a pinned value
+        var inMapper = new CountDownLatch(1);
+        var releaseMapper = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var txnDbOpts = TransactionDBOptions.newTransactionDBOptions();
+             var arena = Arena.ofShared()) {
+            var db = RocksDB.openTransaction(dir, opts, txnDbOpts);
+            db.put(KEY, VALUE);
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+            var reader = CompletableFuture.supplyAsync(() -> db.get(key, value -> {
+                inMapper.countDown();
+                await(releaseMapper);
+                return value.byteSize();
+            }));
+            inMapper.await();
+
+            // When
+            var close = CompletableFuture.runAsync(db::close);
+            var closeFinishedEarly = isDoneWithin(close, 300);
+            releaseMapper.countDown();
+            var read = reader.get(10, TimeUnit.SECONDS);
+            close.get(10, TimeUnit.SECONDS);
+
+            // Then
+            assertThat(closeFinishedEarly).isFalse();
+            assertThat(read).isEqualTo((long) VALUE.length);
+            assertThat(catchThrowable(() -> db.get(KEY))).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void transactionClose_waitsForItsOwnGetInFlight_butNotForAnUnrelatedDatabaseCall(@TempDir Path dir) throws Exception {
+        // Given -- a get on the transaction parked in its Mapper, and a get on the database parked in another
+        var txnInMapper = new CountDownLatch(1);
+        var dbInMapper = new CountDownLatch(1);
+        var releaseTxn = new CountDownLatch(1);
+        var releaseDb = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openOptimistic(dir, opts);
+             var wo = WriteOptions.newWriteOptions();
+             var ro = ReadOptions.newReadOptions();
+             var arena = Arena.ofShared()) {
+            db.put(KEY, VALUE);
+            var txn = db.beginTransaction(wo);
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+            var txnReader = CompletableFuture.supplyAsync(() -> txn.get(ro, key, value -> {
+                txnInMapper.countDown();
+                await(releaseTxn);
+                return value.byteSize();
+            }));
+            var dbReader = CompletableFuture.supplyAsync(() -> db.get(key, value -> {
+                dbInMapper.countDown();
+                await(releaseDb);
+                return value.byteSize();
+            }));
+            txnInMapper.await();
+            dbInMapper.await();
+
+            // When
+            var close = CompletableFuture.runAsync(txn::close);
+            var closeFinishedEarly = isDoneWithin(close, 300);
+            releaseTxn.countDown();
+            var read = txnReader.get(10, TimeUnit.SECONDS);
+            var closedAfterItsOwnCall = isDoneWithin(close, 10_000);
+            var databaseCallStillRunning = !dbReader.isDone();
+            releaseDb.countDown();
+            dbReader.get(10, TimeUnit.SECONDS);
+
+            // Then -- the close waited for the transaction's call, and for nothing on the database
+            assertThat(closeFinishedEarly).isFalse();
+            assertThat(read).isEqualTo((long) VALUE.length);
+            assertThat(closedAfterItsOwnCall).isTrue();
+            assertThat(databaseCallStillRunning).isTrue();
+        }
+    }
+
+    @Test
+    void iteratorClose_doesNotWaitForAnUnrelatedLongDatabaseCall(@TempDir Path dir) throws Exception {
+        // Given -- a database call parked inside its Mapper
+        var inMapper = new CountDownLatch(1);
+        var releaseMapper = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, opts);
+             var arena = Arena.ofShared()) {
+            db.put(KEY, VALUE);
+            var iterator = db.newIterator();
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+            var reader = CompletableFuture.supplyAsync(() -> db.get(key, value -> {
+                inMapper.countDown();
+                await(releaseMapper);
+                return value.byteSize();
+            }));
+            inMapper.await();
+
+            // When
+            var close = CompletableFuture.runAsync(iterator::close);
+            var closedWhileDatabaseCallRuns = isDoneWithin(close, 10_000);
+            releaseMapper.countDown();
+            reader.get(10, TimeUnit.SECONDS);
+
+            // Then
+            assertThat(closedWhileDatabaseCallRuns).isTrue();
+            assertThat(catchThrowable(iterator::isValid)).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void dropColumnFamily_waitsForATransactionCallUsingTheHandle(@TempDir Path dir) throws Exception {
+        // Given -- a transaction's get from the column family parked in its Mapper: it entered the transaction's domain,
+        // not the database's, yet it holds the handle
+        var inMapper = new CountDownLatch(1);
+        var releaseMapper = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openOptimistic(dir, opts);
+             var wo = WriteOptions.newWriteOptions();
+             var ro = ReadOptions.newReadOptions();
+             var arena = Arena.ofShared()) {
+            var cf = db.createColumnFamily(ColumnFamilyDescriptor.of(ColumnFamilyName.of("cf1")));
+            db.put(cf, KEY, VALUE);
+            var txn = db.beginTransaction(wo);
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+            var reader = CompletableFuture.supplyAsync(() -> txn.get(cf, ro, key, value -> {
+                inMapper.countDown();
+                await(releaseMapper);
+                return value.byteSize();
+            }));
+            inMapper.await();
+
+            // When
+            var drop = CompletableFuture.runAsync(() -> db.dropColumnFamily(cf));
+            var dropFinishedEarly = isDoneWithin(drop, 300);
+            releaseMapper.countDown();
+            var read = reader.get(10, TimeUnit.SECONDS);
+            drop.get(10, TimeUnit.SECONDS);
+
+            // Then -- the handle was destroyed only after the transaction's call returned
+            assertThat(dropFinishedEarly).isFalse();
+            assertThat(read).isEqualTo((long) VALUE.length);
+            assertThat(catchThrowable(() -> txn.get(cf, ro, KEY))).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void readBatch_racingADatabaseClose_waitsForTheValuesMappedOutOfPinnedSlices(@TempDir Path dir) throws Exception {
+        // Given -- a batched read, on the thread that owns the batch, parked inside its Mapper holding pinned values
+        var inMapper = new CountDownLatch(1);
+        var releaseMapper = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var arena = Arena.ofShared()) {
+            var db = RocksDB.openReadWrite(dir, opts);
+            db.put(KEY, VALUE);
+            var keys = List.of(arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY));
+            var reader = CompletableFuture.supplyAsync(() -> {
+                try (var batch = ReadBatch.create(db, 4)) {
+                    var read = batch.get(keys, value -> {
+                        inMapper.countDown();
+                        await(releaseMapper);
+                        return value.byteSize();
+                    });
+                    var afterClose = catchThrowable(() -> batch.get(keys, MemorySegment::byteSize));
+                    return Map.entry(read, afterClose);
+                }
+            });
+            inMapper.await();
+
+            // When
+            var close = CompletableFuture.runAsync(db::close);
+            var closeFinishedEarly = isDoneWithin(close, 300);
+            releaseMapper.countDown();
+            var result = reader.get(10, TimeUnit.SECONDS);
+            close.get(10, TimeUnit.SECONDS);
+
+            // Then -- the read finished against a live database; the next call on the closed one threw
+            assertThat(closeFinishedEarly).isFalse();
+            assertThat(result.getKey()).containsExactly((long) VALUE.length);
+            assertThat(result.getValue()).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void checkpointExport_racingADatabaseClose_endsWithIllegalStateExceptionAndCloseCompletes(@TempDir Path dir) throws Exception {
+        // Given -- exports in a loop on another thread
+        var started = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true)) {
+            var db = RocksDB.openReadWrite(dir.resolve("db"), opts);
+            var value = new byte[4096];
+            for (int i = 0; i < 2_000; i++) {
+                db.put(String.format("key-%08d", i).getBytes(), value);
+            }
+            var checkpoint = Checkpoint.newCheckpoint(db);
+            var exporter = CompletableFuture.supplyAsync(() -> {
+                started.countDown();
+                int exports = 0;
+                while (true) {
+                    try {
+                        checkpoint.exportTo(dir.resolve("export-" + exports));
+                        exports++;
+                    } catch (IllegalStateException _) {
+                        return exports;
+                    }
+                }
+            });
+            started.await();
+
+            // When
+            var close = CompletableFuture.runAsync(db::close);
+            close.get(60, TimeUnit.SECONDS);
+            var exports = exporter.get(60, TimeUnit.SECONDS);
+
+            // Then -- no export ran against a freed database: the JVM is alive and the loop saw the close as an exception
+            assertThat(exports).isNotNegative();
+            assertThat(catchThrowable(() -> checkpoint.exportTo(dir.resolve("after")))).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void checkpointClose_waitsForAnOpenSectionOfItsOwn_andDatabaseCallsAreNotBlocked(@TempDir Path dir) throws Exception {
+        // Given -- a call in flight on the checkpoint object, held open by hand: an export cannot be parked natively
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir.resolve("db"), opts)) {
+            db.put(KEY, VALUE);
+            var checkpoint = Checkpoint.newCheckpoint(db);
+            int token = checkpoint.domain().enter();
+
+            // When
+            var close = CompletableFuture.runAsync(checkpoint::close);
+            var closeFinishedEarly = isDoneWithin(close, 300);
+            var databaseRead = db.get(KEY);
+            var exportAfterClose = catchThrowable(() -> checkpoint.exportTo(dir.resolve("export")));
+            checkpoint.domain().exit(token);
+            close.get(10, TimeUnit.SECONDS);
+
+            // Then
+            assertThat(closeFinishedEarly).isFalse();
+            assertThat(databaseRead).isEqualTo(VALUE);
+            assertThat(exportAfterClose).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void walIteratorClose_waitsForAnOpenSectionOfItsOwn(@TempDir Path dir) throws Exception {
+        // Given
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, opts)) {
+            db.put(KEY, VALUE);
+            var wal = db.getUpdatesSince(SequenceNumber.of(0));
+            int token = wal.domain().enter();
+
+            // When
+            var close = CompletableFuture.runAsync(wal::close);
+            var closeFinishedEarly = isDoneWithin(close, 300);
+            var isValidAfterClose = catchThrowable(wal::isValid);
+            wal.domain().exit(token);
+            close.get(10, TimeUnit.SECONDS);
+
+            // Then
+            assertThat(closeFinishedEarly).isFalse();
+            assertThat(isValidAfterClose).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void snapshotRelease_waitsForAReadUsingItInFlight_thenReadsWithItThrow(@TempDir Path dir) throws Exception {
+        // Given -- a read through ReadOptions that carry the snapshot, parked inside its Mapper
+        var inMapper = new CountDownLatch(1);
+        var releaseMapper = new CountDownLatch(1);
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, opts);
+             var arena = Arena.ofShared()) {
+            db.put(KEY, VALUE);
+            var snapshot = db.getSnapshot();
+            var ro = ReadOptions.newReadOptions().setSnapshot(snapshot);
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+            var reader = CompletableFuture.supplyAsync(() -> db.get(ro, key, value -> {
+                inMapper.countDown();
+                await(releaseMapper);
+                return value.byteSize();
+            }));
+            inMapper.await();
+
+            // When
+            var release = CompletableFuture.runAsync(snapshot::close);
+            var releaseFinishedEarly = isDoneWithin(release, 300);
+            var readWhileReleasing = catchThrowable(() -> db.get(ro, KEY));
+            releaseMapper.countDown();
+            var read = reader.get(10, TimeUnit.SECONDS);
+            release.get(10, TimeUnit.SECONDS);
+
+            // Then -- the snapshot was freed only after the read that held it returned
+            assertThat(releaseFinishedEarly).isFalse();
+            assertThat(readWhileReleasing).isInstanceOf(IllegalStateException.class);
+            assertThat(read).isEqualTo((long) VALUE.length);
+            assertThat(catchThrowable(() -> db.get(ro, KEY))).isInstanceOf(IllegalStateException.class);
+            ro.close();
+        }
+    }
+
+    @Test
+    void snapshotRelease_fromInsideAMapper_throwsAndReleasesNothing(@TempDir Path dir) {
+        // Given
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dir, opts);
+             var arena = Arena.ofConfined()) {
+            db.put(KEY, VALUE);
+            var snapshot = db.getSnapshot();
+            var key = arena.allocateFrom(ValueLayout.JAVA_BYTE, KEY);
+
+            // When
+            var thrown = db.get(key, value -> catchThrowable(snapshot::close));
+
+            // Then -- refused before the swap: the snapshot is still usable, and closes normally after
+            assertThat(thrown).isInstanceOf(IllegalStateException.class);
+            assertThat(snapshot.sequenceNumber()).isNotNull();
+            snapshot.close();
         }
     }
 

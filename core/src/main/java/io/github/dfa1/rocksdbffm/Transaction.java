@@ -36,28 +36,28 @@ public final class Transaction extends NativeObjectParent {
         "rocksdb_transaction_get_pinned_for_update_cf", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS)
     );
     /// `void rocksdb_transaction_put_cf(rocksdb_transaction_t* txn, rocksdb_column_family_handle_t* column_family, const char* key, size_t klen, const char* val, size_t vlen, char** errptr);`
-    private static final MethodHandle MH_PUT_CF = NativeLibrary.downcall(
-        "rocksdb_transaction_put_cf", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_PUT_CF = NativeLibrary.guardedDowncall(
+        "rocksdb_transaction_put_cf", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS), Receiver.OWN, Transaction.class, ColumnFamilyHandle.class
     );
     /// `void rocksdb_transaction_delete_cf(rocksdb_transaction_t* txn, rocksdb_column_family_handle_t* column_family, const char* key, size_t klen, char** errptr);`
-    private static final MethodHandle MH_DELETE_CF = NativeLibrary.downcall(
-        "rocksdb_transaction_delete_cf", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_DELETE_CF = NativeLibrary.guardedDowncall(
+        "rocksdb_transaction_delete_cf", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS), Receiver.OWN, Transaction.class, ColumnFamilyHandle.class
     );
     /// `void rocksdb_transaction_merge_cf(rocksdb_transaction_t* txn, rocksdb_column_family_handle_t* column_family, const char* key, size_t klen, const char* val, size_t vlen, char** errptr);`
-    private static final MethodHandle MH_MERGE_CF = NativeLibrary.downcall(
-        "rocksdb_transaction_merge_cf", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_MERGE_CF = NativeLibrary.guardedDowncall(
+        "rocksdb_transaction_merge_cf", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS), Receiver.OWN, Transaction.class, ColumnFamilyHandle.class
     );
     /// `rocksdb_iterator_t* rocksdb_transaction_create_iterator_cf(rocksdb_transaction_t* txn, const rocksdb_readoptions_t* options, rocksdb_column_family_handle_t* column_family);`
     private static final MethodHandle MH_CREATE_ITERATOR_CF = NativeLibrary.downcall(
         "rocksdb_transaction_create_iterator_cf", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
     );
     /// `void rocksdb_transaction_commit(rocksdb_transaction_t* txn, char** errptr);`
-    private static final MethodHandle MH_COMMIT = NativeLibrary.downcall(
-        "rocksdb_transaction_commit", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_COMMIT = NativeLibrary.guardedDowncall(
+        "rocksdb_transaction_commit", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.OWN, Transaction.class
     );
     /// `void rocksdb_transaction_rollback(rocksdb_transaction_t* txn, char** errptr);`
-    private static final MethodHandle MH_ROLLBACK = NativeLibrary.downcall(
-        "rocksdb_transaction_rollback", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_ROLLBACK = NativeLibrary.guardedDowncall(
+        "rocksdb_transaction_rollback", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.OWN, Transaction.class
     );
     /// `void rocksdb_transaction_destroy(rocksdb_transaction_t* txn);`
     private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
@@ -69,24 +69,24 @@ public final class Transaction extends NativeObjectParent {
         "rocksdb_transaction_get_snapshot", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
     );
     /// `void rocksdb_transaction_set_savepoint(rocksdb_transaction_t* txn);`
-    private static final MethodHandle MH_SET_SAVEPOINT = NativeLibrary.downcall(
-        "rocksdb_transaction_set_savepoint", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
+    private static final MethodHandle MH_SET_SAVEPOINT = NativeLibrary.guardedDowncall(
+        "rocksdb_transaction_set_savepoint", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS), Receiver.OWN, Transaction.class
     );
     /// `void rocksdb_transaction_rollback_to_savepoint(rocksdb_transaction_t* txn, char** errptr);`
-    private static final MethodHandle MH_ROLLBACK_TO_SAVEPOINT = NativeLibrary.downcall(
-        "rocksdb_transaction_rollback_to_savepoint", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_ROLLBACK_TO_SAVEPOINT = NativeLibrary.guardedDowncall(
+        "rocksdb_transaction_rollback_to_savepoint", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS), Receiver.OWN, Transaction.class
     );
     /// `void rocksdb_transaction_put(rocksdb_transaction_t* txn, const char* key, size_t klen, const char* val, size_t vlen, char** errptr);`
-    private static final MethodHandle MH_PUT = NativeLibrary.downcall(
-        "rocksdb_transaction_put", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_PUT = NativeLibrary.guardedDowncall(
+        "rocksdb_transaction_put", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS), Receiver.OWN, Transaction.class
     );
     /// `void rocksdb_transaction_delete(rocksdb_transaction_t* txn, const char* key, size_t klen, char** errptr);`
-    private static final MethodHandle MH_DELETE = NativeLibrary.downcall(
-        "rocksdb_transaction_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_DELETE = NativeLibrary.guardedDowncall(
+        "rocksdb_transaction_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS), Receiver.OWN, Transaction.class
     );
     /// `void rocksdb_transaction_merge(rocksdb_transaction_t* txn, const char* key, size_t klen, const char* val, size_t vlen, char** errptr);`
-    private static final MethodHandle MH_MERGE = NativeLibrary.downcall(
-        "rocksdb_transaction_merge", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_MERGE = NativeLibrary.guardedDowncall(
+        "rocksdb_transaction_merge", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS, NativeCalls.SIZE_T, ValueLayout.ADDRESS), Receiver.OWN, Transaction.class
     );
     /// `rocksdb_pinnableslice_t* rocksdb_transaction_get_pinned(rocksdb_transaction_t* txn, const rocksdb_readoptions_t* options, const char* key, size_t klen, char** errptr);`
     private static final MethodHandle MH_GET_PINNED = NativeLibrary.downcall(
@@ -104,6 +104,10 @@ public final class Transaction extends NativeObjectParent {
     /// the JVM instead of raising a Java exception, since the C API does not null-check.
     private final boolean hasSnapshot;
 
+    /// The calls in flight on this transaction, so a close from another thread (its own, or its database's sweep) waits
+    /// for them instead of destroying the transaction under them.
+    private final ChildDomain domain;
+
     /// Package-private: created by TransactionDB or OptimisticTransactionDB, whose close releases this
     /// transaction (rolling back anything uncommitted) before its own native pointer, so a transaction that
     /// outlives its database throws [IllegalStateException] instead of touching freed memory.
@@ -114,8 +118,24 @@ public final class Transaction extends NativeObjectParent {
     Transaction(NativeObjectParent owningDb, MemorySegment ptr, boolean hasSnapshot) {
         super(ptr);
         this.hasSnapshot = hasSnapshot;
+        this.domain = new ChildDomain();
         // The database this transaction was begun on, which releases it if it is still open when it closes.
         childOf(owningDb);
+    }
+
+    /// @return the domain the calls on this transaction count in
+    ChildDomain domain() {
+        return domain;
+    }
+
+    @Override
+    Domain callDomain() {
+        return domain;
+    }
+
+    @Override
+    void awaitCalls() {
+        domain.synchronize();
     }
 
     // -----------------------------------------------------------------------
@@ -131,7 +151,7 @@ public final class Transaction extends NativeObjectParent {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment k = NativeCalls.toNative(arena, key);
             MemorySegment v = NativeCalls.toNative(arena, value);
-            MH_PUT.invokeExact(ptr(), k, (long) key.length, v, (long) value.length, err);
+            MH_PUT.invokeExact(this, k, (long) key.length, v, (long) value.length, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction put failed", t);
@@ -145,7 +165,7 @@ public final class Transaction extends NativeObjectParent {
     public void put(ByteBuffer key, ByteBuffer value) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_PUT.invokeExact(ptr(),
+            MH_PUT.invokeExact(this,
                     MemorySegment.ofBuffer(key), (long) key.remaining(),
                     MemorySegment.ofBuffer(value), (long) value.remaining(), err);
             NativeCalls.checkError(err);
@@ -161,7 +181,7 @@ public final class Transaction extends NativeObjectParent {
     public void put(MemorySegment key, MemorySegment value) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_PUT.invokeExact(ptr(), key, key.byteSize(), value, value.byteSize(), err);
+            MH_PUT.invokeExact(this, key, key.byteSize(), value, value.byteSize(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction put failed", t);
@@ -175,7 +195,7 @@ public final class Transaction extends NativeObjectParent {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment k = NativeCalls.toNative(arena, key);
-            MH_DELETE.invokeExact(ptr(), k, (long) key.length, err);
+            MH_DELETE.invokeExact(this, k, (long) key.length, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction delete failed", t);
@@ -188,7 +208,7 @@ public final class Transaction extends NativeObjectParent {
     public void delete(ByteBuffer key) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_DELETE.invokeExact(ptr(), MemorySegment.ofBuffer(key), (long) key.remaining(), err);
+            MH_DELETE.invokeExact(this, MemorySegment.ofBuffer(key), (long) key.remaining(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction delete failed", t);
@@ -201,7 +221,7 @@ public final class Transaction extends NativeObjectParent {
     public void delete(MemorySegment key) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_DELETE.invokeExact(ptr(), key, key.byteSize(), err);
+            MH_DELETE.invokeExact(this, key, key.byteSize(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction delete failed", t);
@@ -242,7 +262,7 @@ public final class Transaction extends NativeObjectParent {
     private void merge(Arena arena, MemorySegment key, MemorySegment value) {
         try {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_MERGE.invokeExact(ptr(), key, key.byteSize(), value, value.byteSize(), err);
+            MH_MERGE.invokeExact(this, key, key.byteSize(), value, value.byteSize(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction merge failed", t);
@@ -262,6 +282,8 @@ public final class Transaction extends NativeObjectParent {
     /// @param key         key bytes to look up
     /// @return value bytes, or `null` if the key does not exist
     public byte[] get(ReadOptions readOptions, byte[] key) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment k = NativeCalls.toNative(arena, key);
@@ -279,6 +301,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction get failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -292,6 +316,8 @@ public final class Transaction extends NativeObjectParent {
     /// small, or [CopyResult.NotFound] if the key is absent
     @CheckReturnValue
     public CopyResult get(ReadOptions readOptions, ByteBuffer key, ByteBuffer value) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED.invokeExact(
@@ -305,6 +331,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction get failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -318,6 +346,8 @@ public final class Transaction extends NativeObjectParent {
     /// small, or [CopyResult.NotFound] if the key is absent
     @CheckReturnValue
     public CopyResult get(ReadOptions readOptions, MemorySegment key, MemorySegment value) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED.invokeExact(
@@ -331,6 +361,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction get failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -349,6 +381,8 @@ public final class Transaction extends NativeObjectParent {
     /// @throws NullPointerException if `fn` returns `null`
     /// @return the result of `fn`, or `null` if `key` is absent
     public <R> R get(ReadOptions readOptions, MemorySegment key, Mapper<R> fn) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin;
@@ -364,6 +398,8 @@ public final class Transaction extends NativeObjectParent {
             try (PinnableSlice slice = PinnableSlice.wrap(pin)) {
                 return slice.map(arena, fn, err);
             }
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -375,6 +411,8 @@ public final class Transaction extends NativeObjectParent {
     /// @param exclusive   if `true`, acquires an exclusive (write) lock; otherwise a shared (read) lock
     /// @return value bytes, or `null` if the key does not exist
     public byte[] getForUpdate(ReadOptions readOptions, byte[] key, boolean exclusive) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED_FOR_UPDATE.invokeExact(
@@ -389,6 +427,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction getForUpdate failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -404,6 +444,8 @@ public final class Transaction extends NativeObjectParent {
     /// small, or [CopyResult.NotFound] if the key is absent
     @CheckReturnValue
     public CopyResult getForUpdate(ReadOptions readOptions, ByteBuffer key, ByteBuffer value, boolean exclusive) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED_FOR_UPDATE.invokeExact(
@@ -418,6 +460,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction getForUpdate failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -433,6 +477,8 @@ public final class Transaction extends NativeObjectParent {
     /// small, or [CopyResult.NotFound] if the key is absent
     @CheckReturnValue
     public CopyResult getForUpdate(ReadOptions readOptions, MemorySegment key, MemorySegment value, boolean exclusive) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED_FOR_UPDATE.invokeExact(
@@ -447,6 +493,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction getForUpdate failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -462,7 +510,7 @@ public final class Transaction extends NativeObjectParent {
     public void put(ColumnFamilyHandle cf, byte[] key, byte[] value) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_PUT_CF.invokeExact(ptr(), cf.ptr(),
+            MH_PUT_CF.invokeExact(this, cf,
                     NativeCalls.toNative(arena, key), (long) key.length,
                     NativeCalls.toNative(arena, value), (long) value.length, err);
             NativeCalls.checkError(err);
@@ -479,7 +527,7 @@ public final class Transaction extends NativeObjectParent {
     public void put(ColumnFamilyHandle cf, ByteBuffer key, ByteBuffer value) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_PUT_CF.invokeExact(ptr(), cf.ptr(),
+            MH_PUT_CF.invokeExact(this, cf,
                     MemorySegment.ofBuffer(key), (long) key.remaining(),
                     MemorySegment.ofBuffer(value), (long) value.remaining(), err);
             NativeCalls.checkError(err);
@@ -496,7 +544,7 @@ public final class Transaction extends NativeObjectParent {
     public void put(ColumnFamilyHandle cf, MemorySegment key, MemorySegment value) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_PUT_CF.invokeExact(ptr(), cf.ptr(), key, key.byteSize(), value, value.byteSize(), err);
+            MH_PUT_CF.invokeExact(this, cf, key, key.byteSize(), value, value.byteSize(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction put failed", t);
@@ -510,7 +558,7 @@ public final class Transaction extends NativeObjectParent {
     public void delete(ColumnFamilyHandle cf, byte[] key) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_DELETE_CF.invokeExact(ptr(), cf.ptr(),
+            MH_DELETE_CF.invokeExact(this, cf,
                     NativeCalls.toNative(arena, key), (long) key.length, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
@@ -526,7 +574,7 @@ public final class Transaction extends NativeObjectParent {
     public void delete(ColumnFamilyHandle cf, ByteBuffer key) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_DELETE_CF.invokeExact(ptr(), cf.ptr(), MemorySegment.ofBuffer(key), (long) key.remaining(), err);
+            MH_DELETE_CF.invokeExact(this, cf, MemorySegment.ofBuffer(key), (long) key.remaining(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction delete failed", t);
@@ -540,7 +588,7 @@ public final class Transaction extends NativeObjectParent {
     public void delete(ColumnFamilyHandle cf, MemorySegment key) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_DELETE_CF.invokeExact(ptr(), cf.ptr(), key, key.byteSize(), err);
+            MH_DELETE_CF.invokeExact(this, cf, key, key.byteSize(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction delete failed", t);
@@ -584,7 +632,7 @@ public final class Transaction extends NativeObjectParent {
     private void merge(Arena arena, ColumnFamilyHandle cf, MemorySegment key, MemorySegment value) {
         try {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_MERGE_CF.invokeExact(ptr(), cf.ptr(), key, key.byteSize(), value, value.byteSize(), err);
+            MH_MERGE_CF.invokeExact(this, cf, key, key.byteSize(), value, value.byteSize(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction merge failed", t);
@@ -602,6 +650,8 @@ public final class Transaction extends NativeObjectParent {
     /// @param key         key bytes to look up
     /// @return value bytes, or `null` if the key does not exist
     public byte[] get(ColumnFamilyHandle cf, ReadOptions readOptions, byte[] key) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED_CF.invokeExact(
@@ -616,6 +666,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction get failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -630,6 +682,8 @@ public final class Transaction extends NativeObjectParent {
     /// small, or [CopyResult.NotFound] if the key is absent
     @CheckReturnValue
     public CopyResult get(ColumnFamilyHandle cf, ReadOptions readOptions, ByteBuffer key, ByteBuffer value) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED_CF.invokeExact(
@@ -644,6 +698,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction get failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -658,6 +714,8 @@ public final class Transaction extends NativeObjectParent {
     /// small, or [CopyResult.NotFound] if the key is absent
     @CheckReturnValue
     public CopyResult get(ColumnFamilyHandle cf, ReadOptions readOptions, MemorySegment key, MemorySegment value) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED_CF.invokeExact(
@@ -671,6 +729,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction get failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -687,6 +747,8 @@ public final class Transaction extends NativeObjectParent {
     /// @return the result of `fn`, or `null` if `key` is absent
     public <R> R get(ColumnFamilyHandle cf, ReadOptions readOptions, MemorySegment key,
                       Mapper<R> fn) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin;
@@ -703,6 +765,8 @@ public final class Transaction extends NativeObjectParent {
             try (PinnableSlice slice = PinnableSlice.wrap(pin)) {
                 return slice.map(arena, fn, err);
             }
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -715,6 +779,8 @@ public final class Transaction extends NativeObjectParent {
     /// @param exclusive   if `true`, acquires an exclusive (write) lock; otherwise a shared (read) lock
     /// @return value bytes, or `null` if the key does not exist
     public byte[] getForUpdate(ColumnFamilyHandle cf, ReadOptions readOptions, byte[] key, boolean exclusive) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED_FOR_UPDATE_CF.invokeExact(
@@ -729,6 +795,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction getForUpdate failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -746,6 +814,8 @@ public final class Transaction extends NativeObjectParent {
     @CheckReturnValue
     public CopyResult getForUpdate(ColumnFamilyHandle cf, ReadOptions readOptions,
                                     ByteBuffer key, ByteBuffer value, boolean exclusive) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED_FOR_UPDATE_CF.invokeExact(
@@ -761,6 +831,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction getForUpdate failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -778,6 +850,8 @@ public final class Transaction extends NativeObjectParent {
     @CheckReturnValue
     public CopyResult getForUpdate(ColumnFamilyHandle cf, ReadOptions readOptions,
                                     MemorySegment key, MemorySegment value, boolean exclusive) {
+        // Explicit section, not a guarded handle: it spans the pinned value, which points into the database, until it is consumed.
+        int token = domain.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment pin = (MemorySegment) MH_GET_PINNED_FOR_UPDATE_CF.invokeExact(
@@ -792,6 +866,8 @@ public final class Transaction extends NativeObjectParent {
             }
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction getForUpdate failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -801,6 +877,9 @@ public final class Transaction extends NativeObjectParent {
     /// @param readOptions read options for this iterator
     /// @return a new [RocksIterator]; caller must close it
     public RocksIterator newIterator(ColumnFamilyHandle cf, ReadOptions readOptions) {
+        // Explicit section, not a guarded handle: it spans the child's registration, so a close cannot sweep the children between the
+        // downcall and the registration and leak it.
+        int token = domain.enter();
         try {
             MemorySegment iterPtr = (MemorySegment) MH_CREATE_ITERATOR_CF.invokeExact(
                     ptr(), readOptions.readPtr(), cf.ptr());
@@ -808,6 +887,8 @@ public final class Transaction extends NativeObjectParent {
             return RocksIterator.create(this, readOptions, iterPtr);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("newIterator failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -830,11 +911,16 @@ public final class Transaction extends NativeObjectParent {
                     + "TransactionOptions.setSetSnapshot(true) (or the OptimisticTransactionOptions "
                     + "equivalent) before calling getSnapshot()");
         }
+        // Explicit section, not a guarded handle: it spans the child's registration, so a close cannot sweep the children between the
+        // downcall and the registration and leak it.
+        int token = domain.enter();
         try {
             MemorySegment snapPtr = (MemorySegment) MH_GET_SNAPSHOT.invokeExact(ptr());
             return new Snapshot(this, snapPtr); // a child of this transaction; released via rocksdb_free
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("getSnapshot failed", t);
+        } finally {
+            domain.exit(token);
         }
     }
 
@@ -851,7 +937,7 @@ public final class Transaction extends NativeObjectParent {
         refuseFromInsideAMapper();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_COMMIT.invokeExact(ptr(), err);
+            MH_COMMIT.invokeExact(this, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction commit failed", t);
@@ -871,7 +957,7 @@ public final class Transaction extends NativeObjectParent {
         refuseFromInsideAMapper();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_ROLLBACK.invokeExact(ptr(), err);
+            MH_ROLLBACK.invokeExact(this, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction rollback failed", t);
@@ -885,7 +971,7 @@ public final class Transaction extends NativeObjectParent {
     /// Records a savepoint. Rollback can return to this point via [#rollbackToSavePoint()].
     public void setSavePoint() {
         try {
-            MH_SET_SAVEPOINT.invokeExact(ptr());
+            MH_SET_SAVEPOINT.invokeExact(this);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("transaction setSavePoint failed", t);
         }
@@ -899,7 +985,7 @@ public final class Transaction extends NativeObjectParent {
         refuseFromInsideAMapper();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_ROLLBACK_TO_SAVEPOINT.invokeExact(ptr(), err);
+            MH_ROLLBACK_TO_SAVEPOINT.invokeExact(this, err);
             NativeCalls.checkError(err);
             // Only after success, unlike commit/rollback: the one error here is NotFound (no savepoint), which
             // leaves the write batch and so its iterators untouched, and they stay valid.

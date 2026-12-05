@@ -10,8 +10,6 @@ import java.lang.invoke.MethodHandle;
 import java.nio.ByteBuffer;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -94,9 +92,10 @@ public final class RocksIterator extends NativeObjectChild {
     private final MemorySegment lenSegment;
 
     /// Calls in flight on this iterator, so a close from another thread (its own, or a parent's sweep) waits for
-    /// them instead of destroying the iterator under them. One plain counter: an iterator is used by one thread at
-    /// a time, so there is nothing to stripe.
-    private final AtomicInteger inFlight;
+    /// them instead of destroying the iterator under them. A [ChildDomain], two plain counters: an iterator is used by
+    /// one thread at a time, so there is nothing to stripe. Not a guarded handle: [#lastCaller] has to be written on every
+    /// call, which a handle built from combinators cannot do.
+    private final ChildDomain domain;
 
     /// The thread that made the latest [#enter()]. Written before the count is raised, so a close that sees the
     /// count also sees the writer: it tells a close from inside this iterator's own [Mapper], which must not wait
@@ -107,7 +106,7 @@ public final class RocksIterator extends NativeObjectChild {
     private RocksIterator(NativeObjectParent owningDb, ReadOptions readOptions, MemorySegment ptr) {
         super(ptr);
         this.lenSegment = MemorySegment.ofArray(new long[1]);
-        this.inFlight = new AtomicInteger();
+        this.domain = new ChildDomain();
         // Two parents: the database or transaction, and the options, whose iterate bounds the native iterator keeps raw
         // pointers into. Holding them also keeps the options' bounds memory reachable.
         childOf(owningDb, readOptions);
@@ -140,25 +139,25 @@ public final class RocksIterator extends NativeObjectChild {
 
     /// Positions the iterator at the first key in the database.
     public void seekToFirst() {
-        enter();
+        int token = enter();
         try {
             MH_SEEK_TO_FIRST.invokeExact(ptr());
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("seekToFirst failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
     /// Positions the iterator at the last key in the database.
     public void seekToLast() {
-        enter();
+        int token = enter();
         try {
             MH_SEEK_TO_LAST.invokeExact(ptr());
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("seekToLast failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -166,13 +165,13 @@ public final class RocksIterator extends NativeObjectChild {
     ///
     /// @param target the seek target key
     public void seek(byte[] target) {
-        enter();
+        int token = enter();
         try (Arena arena = Arena.ofConfined()) {
             MH_SEEK.invokeExact(ptr(), NativeCalls.toNative(arena, target), (long) target.length);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("seek failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -180,13 +179,13 @@ public final class RocksIterator extends NativeObjectChild {
     ///
     /// @param target direct [ByteBuffer] containing the seek target key
     public void seek(ByteBuffer target) {
-        enter();
+        int token = enter();
         try {
             MH_SEEK.invokeExact(ptr(), MemorySegment.ofBuffer(target), (long) target.remaining());
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("seek failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -194,13 +193,13 @@ public final class RocksIterator extends NativeObjectChild {
     ///
     /// @param target native segment containing the seek target key
     public void seek(MemorySegment target) {
-        enter();
+        int token = enter();
         try {
             MH_SEEK.invokeExact(ptr(), target, target.byteSize());
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("seek failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -208,13 +207,13 @@ public final class RocksIterator extends NativeObjectChild {
     ///
     /// @param target the seek target key
     public void seekForPrev(byte[] target) {
-        enter();
+        int token = enter();
         try (Arena arena = Arena.ofConfined()) {
             MH_SEEK_FOR_PREV.invokeExact(ptr(), NativeCalls.toNative(arena, target), (long) target.length);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("seekForPrev failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -222,13 +221,13 @@ public final class RocksIterator extends NativeObjectChild {
     ///
     /// @param target direct [ByteBuffer] containing the seek target key
     public void seekForPrev(ByteBuffer target) {
-        enter();
+        int token = enter();
         try {
             MH_SEEK_FOR_PREV.invokeExact(ptr(), MemorySegment.ofBuffer(target), (long) target.remaining());
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("seekForPrev failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -236,37 +235,37 @@ public final class RocksIterator extends NativeObjectChild {
     ///
     /// @param target native segment containing the seek target key
     public void seekForPrev(MemorySegment target) {
-        enter();
+        int token = enter();
         try {
             MH_SEEK_FOR_PREV.invokeExact(ptr(), target, target.byteSize());
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("seekForPrev failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
     /// Moves to the next key. Only call when [#isValid()] is true.
     public void next() {
-        enter();
+        int token = enter();
         try {
             MH_NEXT.invokeExact(ptr());
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("next failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
     /// Moves to the previous key. Only call when [#isValid()] is true.
     public void prev() {
-        enter();
+        int token = enter();
         try {
             MH_PREV.invokeExact(ptr());
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("prev failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -278,13 +277,13 @@ public final class RocksIterator extends NativeObjectChild {
     ///
     /// @return `true` if the iterator has a valid current position
     public boolean isValid() {
-        enter();
+        int token = enter();
         try {
             return NativeCalls.fromByte((byte) MH_VALID.invokeExact(ptr()));
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("isValid failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -292,7 +291,7 @@ public final class RocksIterator extends NativeObjectChild {
     /// Always call after an iteration loop to detect background errors.
     /// Throws [RocksDBException] if an error occurred.
     public void checkError() {
-        enter();
+        int token = enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_GET_ERROR.invokeExact(ptr(), err);
@@ -300,7 +299,7 @@ public final class RocksIterator extends NativeObjectChild {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("getError failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -311,7 +310,7 @@ public final class RocksIterator extends NativeObjectChild {
     ///
     /// @return empty if no error, otherwise the error message
     public Optional<String> error() {
-        enter();
+        int token = enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_GET_ERROR.invokeExact(ptr(), err);
@@ -320,7 +319,7 @@ public final class RocksIterator extends NativeObjectChild {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("error failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -328,7 +327,7 @@ public final class RocksIterator extends NativeObjectChild {
     /// The iterator is invalidated by this call regardless of the outcome; a subsequent
     /// `seek*` call is required to reposition it before further navigation.
     public void refresh() {
-        enter();
+        int token = enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_REFRESH.invokeExact(ptr(), err);
@@ -336,7 +335,7 @@ public final class RocksIterator extends NativeObjectChild {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("refresh failed", t);
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -362,7 +361,7 @@ public final class RocksIterator extends NativeObjectChild {
     /// @throws NullPointerException if `fn` returns `null`
     /// @return the result of `fn`
     public <R> R key(Mapper<R> fn) {
-        enter();
+        int token = enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment raw = readKey();
             MemorySegment view = raw.reinterpret(lenSegment.get(NativeCalls.SIZE_T, 0), arena, null).asReadOnly();
@@ -370,7 +369,7 @@ public final class RocksIterator extends NativeObjectChild {
             Objects.requireNonNull(result, "Mapper.map(MemorySegment) must not return null");
             return result;
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -384,7 +383,7 @@ public final class RocksIterator extends NativeObjectChild {
     /// @throws NullPointerException if `fn` returns `null`
     /// @return the result of `fn`
     public <R> R value(Mapper<R> fn) {
-        enter();
+        int token = enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment raw = readValue();
             MemorySegment view = raw.reinterpret(lenSegment.get(NativeCalls.SIZE_T, 0), arena, null).asReadOnly();
@@ -392,7 +391,7 @@ public final class RocksIterator extends NativeObjectChild {
             Objects.requireNonNull(result, "Mapper.map(MemorySegment) must not return null");
             return result;
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -451,7 +450,7 @@ public final class RocksIterator extends NativeObjectChild {
     /// @return [CopyResult.Copied] if copied, or [CopyResult.NotEnoughCapacity] if `dst` is too small
     @CheckReturnValue
     public CopyResult key(ByteBuffer dst) {
-        enter();
+        int token = enter();
         try {
             MemorySegment raw = readKey();
             long len = lenSegment.get(NativeCalls.SIZE_T, 0);
@@ -462,7 +461,7 @@ public final class RocksIterator extends NativeObjectChild {
             dst.position(dst.position() + (int) len);
             return CopyResult.Copied.INSTANCE;
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -477,7 +476,7 @@ public final class RocksIterator extends NativeObjectChild {
     /// @return [CopyResult.Copied] if copied, or [CopyResult.NotEnoughCapacity] if `dst` is too small
     @CheckReturnValue
     public CopyResult value(ByteBuffer dst) {
-        enter();
+        int token = enter();
         try {
             MemorySegment raw = readValue();
             long len = lenSegment.get(NativeCalls.SIZE_T, 0);
@@ -488,7 +487,7 @@ public final class RocksIterator extends NativeObjectChild {
             dst.position(dst.position() + (int) len);
             return CopyResult.Copied.INSTANCE;
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -502,12 +501,12 @@ public final class RocksIterator extends NativeObjectChild {
     ///
     /// @return current key as a newly allocated byte array
     public byte[] key() {
-        enter();
+        int token = enter();
         try {
             MemorySegment raw = readKey();
             return NativeCalls.toByteArray(raw, lenSegment.get(NativeCalls.SIZE_T, 0));
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -517,12 +516,12 @@ public final class RocksIterator extends NativeObjectChild {
     ///
     /// @return current value as a newly allocated byte array
     public byte[] value() {
-        enter();
+        int token = enter();
         try {
             MemorySegment raw = readValue();
             return NativeCalls.toByteArray(raw, lenSegment.get(NativeCalls.SIZE_T, 0));
         } finally {
-            exit();
+            exit(token);
         }
     }
 
@@ -558,33 +557,47 @@ public final class RocksIterator extends NativeObjectChild {
     // AutoCloseable
     // -----------------------------------------------------------------------
 
-    /// Marks a call as in flight; pair with [#exit()] in a `finally`. The count is raised before the body reads
-    /// [#ptr()], and a close swaps the pointer before reading the count, so one side always sees the other: either
-    /// `ptr()` throws, or the close waits for [#exit()].
-    private void enter() {
+    /// Marks a call as in flight; pair with [#exit(int)] in a `finally`. The count is raised before the body reads
+    /// [#ptr()], and a close swaps the pointer before waiting for the domain, so one side always sees the other: either
+    /// `ptr()` throws, or the close waits for [#exit(int)].
+    ///
+    /// @return the token to hand to [#exit(int)]
+    private int enter() {
         lastCaller = Thread.currentThread();
-        inFlight.getAndIncrement();
+        return domain.enter();
     }
 
-    private void exit() {
-        inFlight.getAndDecrement();
+    private void exit(int token) {
+        domain.exit(token);
+    }
+
+    /// @return this iterator's domain
+    ChildDomain domain() {
+        return domain;
+    }
+
+    @Override
+    Domain callDomain() {
+        return domain;
     }
 
     /// @return `true` if the calling thread is inside one of this iterator's calls, i.e. running its [Mapper]
     @Override
     boolean inUseByCurrentThread() {
-        return inFlight.get() != 0 && lastCaller == Thread.currentThread();
+        return domain.openSections() != 0 && lastCaller == Thread.currentThread();
     }
 
-    /// Waits for calls in flight, then destroys the iterator. The calls waited for are always on another thread:
-    /// every release from inside this iterator's own [Mapper] is refused before the pointer swap, by `close()` (this
-    /// iterator's, its [ReadOptions]', its transaction's), the transaction's commit and rollbacks, and a database
-    /// close's callback check.
+    /// Waits for the calls in flight, which are always on another thread: every release from inside this iterator's own
+    /// [Mapper] is refused before the pointer swap, by `close()` (this iterator's, its [ReadOptions]', its transaction's),
+    /// the transaction's commit and rollbacks, and a database close's callback check.
+    @Override
+    void awaitCalls() {
+        domain.synchronize();
+    }
+
+    /// Destroys the iterator, once [#awaitCalls()] has drained the calls on it.
     @Override
     protected void tryClose(MemorySegment ptr) throws Throwable {
-        while (inFlight.get() != 0) {
-            LockSupport.parkNanos(100_000);
-        }
         MH_DESTROY.invokeExact(ptr);
     }
 }

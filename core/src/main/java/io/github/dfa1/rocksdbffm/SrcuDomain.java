@@ -4,7 +4,7 @@ import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
 
-/// A reclamation domain: decides when a native object can be freed, the way Linux's sleepable RCU (SRCU) does. See
+/// The reclamation [Domain] of a database: decides when a native object can be freed, the way Linux's sleepable RCU (SRCU) does. See
 /// [ADR 0010](https://github.com/dfa1/rocksdb-ffm/blob/main/docs/adr/0010-reclamation-domains.md).
 ///
 /// A native call runs between [#enter()] and [#exit(int)], a read-side section. [#synchronize()] is the grace
@@ -21,7 +21,7 @@ import java.util.concurrent.locks.ReentrantLock;
 /// visible to the grace period, which waits for it.
 ///
 /// Never call [#synchronize()] from inside a section of the same domain on the same thread: it would wait for itself.
-final class SrcuDomain {
+final class SrcuDomain implements Domain {
 
     private static final int STRIPES = 64;
     private static final int STRIPE_PADDING = 16;
@@ -51,7 +51,8 @@ final class SrcuDomain {
     /// Begins a read-side section.
     ///
     /// @return the bank the section counts in; hand it to [#exit(int)]
-    int enter() {
+    @Override
+    public int enter() {
         int bank = index;
         banks.getAndIncrement(bank * BANK_LENGTH + stripe());
         return bank;
@@ -60,7 +61,8 @@ final class SrcuDomain {
     /// Ends the read-side section [#enter()] began.
     ///
     /// @param bank the value [#enter()] returned
-    void exit(int bank) {
+    @Override
+    public void exit(int bank) {
         banks.getAndDecrement(bank * BANK_LENGTH + stripe());
     }
 
@@ -68,7 +70,8 @@ final class SrcuDomain {
     /// sections count in, then waits for the other bank to drain.
     ///
     /// Must not be called from inside a section of this domain on the calling thread.
-    void synchronize() {
+    @Override
+    public void synchronize() {
         synchronizing.lock();
         try {
             int old = index;
@@ -90,7 +93,8 @@ final class SrcuDomain {
     }
 
     /// @return how many sections are open right now, in both banks, for tests asserting that none leaked
-    long openSections() {
+    @Override
+    public long openSections() {
         return sum(0) + sum(1);
     }
 }

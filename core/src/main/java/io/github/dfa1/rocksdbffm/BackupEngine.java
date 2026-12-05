@@ -55,13 +55,14 @@ public final class BackupEngine extends NativeObject {
             ValueLayout.ADDRESS) // errptr
     );
     /// `void rocksdb_backup_engine_create_new_backup_flush(rocksdb_backup_engine_t* be, rocksdb_t* db, unsigned char flush_before_backup, char** errptr);`
-    private static final MethodHandle MH_CREATE_NEW_BACKUP_FLUSH = NativeLibrary.downcall(
+    private static final MethodHandle MH_CREATE_NEW_BACKUP_FLUSH = NativeLibrary.guardedDowncall(
         "rocksdb_backup_engine_create_new_backup_flush",
         FunctionDescriptor.ofVoid(
             ValueLayout.ADDRESS,   // be
             ValueLayout.ADDRESS,   // db
             ValueLayout.JAVA_BYTE, // flush_before_backup
-            ValueLayout.ADDRESS) // errptr
+            ValueLayout.ADDRESS),  // errptr
+        Receiver.BASE_DB, BackupEngine.class, NativeDB.class
     );
     /// `void rocksdb_backup_engine_purge_old_backups(rocksdb_backup_engine_t* be, uint32_t num_backups_to_keep, char** errptr);`
     private static final MethodHandle MH_PURGE_OLD_BACKUPS = NativeLibrary.downcall(
@@ -205,7 +206,7 @@ public final class BackupEngine extends NativeObject {
     /// @param flushBeforeBackup if `true`, the memtable is flushed to SST before
     ///                          the backup so that the backup does not include WAL entries
     public void createNewBackup(RocksDBWriteOperations db, boolean flushBeforeBackup) {
-        createBackup(db.dbPtr(), flushBeforeBackup);
+        createBackup((NativeDB) db, flushBeforeBackup);
     }
 
     /// Creates a new incremental backup without pre-flushing the memtable.
@@ -213,13 +214,13 @@ public final class BackupEngine extends NativeObject {
     /// @param db the database to back up
     /// @see #createNewBackup(RocksDBWriteOperations, boolean)
     public void createNewBackup(RocksDBWriteOperations db) {
-        createBackup(db.dbPtr(), false);
+        createBackup((NativeDB) db, false);
     }
 
-    private void createBackup(MemorySegment dbPtr, boolean flush) {
+    private void createBackup(NativeDB db, boolean flush) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_CREATE_NEW_BACKUP_FLUSH.invokeExact(ptr(), dbPtr, NativeCalls.toByte(flush), err);
+            MH_CREATE_NEW_BACKUP_FLUSH.invokeExact(this, db, NativeCalls.toByte(flush), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("createNewBackup failed", t);

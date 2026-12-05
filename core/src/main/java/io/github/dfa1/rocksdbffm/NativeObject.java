@@ -12,13 +12,14 @@ import java.util.concurrent.atomic.AtomicReference;
 /// concurrent or repeated close() calls. A `close()` that loses that race returns at once, possibly
 /// before the winning thread's native release has finished.
 ///
-/// That guarantee is narrower than it might read: it covers concurrent or repeated calls to
-/// [#close()] itself, not `close()` racing a concurrent call to any *other* method. Nothing
-/// synchronizes `close()` against a live call to, say, a `get`/`put` method on another thread —
-/// one thread's [#ptr()] succeeding does not stop a second thread's `close()` from freeing that
-/// same memory immediately afterward, before the native call that read `ptr()` actually runs.
-/// Do not call `close()` on one thread while another thread might still be calling any method on
-/// the same object; synchronize externally if your usage can't rule that out.
+/// That guarantee covers concurrent or repeated calls to [#close()] itself. Against a concurrent call to any *other*
+/// method it depends on the object. A database, a transaction, an iterator, a checkpoint and the other objects that
+/// receive calls have a reclamation domain: every call enters it before reading the pointer, and `close()` swaps the
+/// pointer, then waits for the calls that had already entered before it destroys anything, so a close on another thread
+/// waits for the call instead of freeing memory under it (see ADR 0010). Everything else (options, a [WriteBatch], an
+/// [SstFileWriter], ...) has none: one thread's [#ptr()] succeeding does not stop a second thread's `close()` from
+/// freeing that same memory immediately afterward, so do not close such an object while another thread might still be
+/// calling any method on it, or passing it to a call; synchronize externally if your usage can't rule that out.
 public abstract class NativeObject implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(NativeObject.class.getName());
@@ -73,7 +74,17 @@ public abstract class NativeObject implements AutoCloseable {
         if (immortal.get() || isClosed()) {
             return;
         }
-        release();
+        release(retirement());
+    }
+
+    /// What [#close()] waits for between the pointer swap and the native release, in place of [#awaitCalls()]: `null`,
+    /// the default, waits for this object's own calls. An argument object that other objects' calls take (a [Snapshot])
+    /// returns the grace period of its owners instead. A sweep by the owner calls [#release()], not this: it has already
+    /// waited for them.
+    ///
+    /// @return what to wait for, or `null` for [#awaitCalls()]
+    Runnable retirement() {
+        return null;
     }
 
     /// @return `true` if [#makeImmortal()] was called, so [#close()] does nothing
@@ -89,20 +100,22 @@ public abstract class NativeObject implements AutoCloseable {
         release(null);
     }
 
-    /// [#release()] that, between the swap and the native release, waits for a grace period of `gracePeriod`: by
-    /// then no call that read the old pointer is still running, because every call that can use this object enters
-    /// that domain before it reads the pointer. How a column family handle that is dropped while its database stays
-    /// open is retired.
+    /// [#release()] that, between the swap and the native release, runs `gracePeriod` instead of [#awaitCalls()]: it
+    /// waits until no call that read the old pointer is still running, because every call that can use this object
+    /// enters a domain before it reads the pointer. How an argument object (a column family handle, a snapshot) is
+    /// retired while its database stays open: the caller names the domains to wait on.
     ///
-    /// Must not be called from inside a section of `gracePeriod` on the calling thread.
+    /// Must not be called from inside a section of a domain `gracePeriod` waits on, on the calling thread.
     ///
-    /// @param gracePeriod the domain to wait on, or `null` to release at once
-    void release(SrcuDomain gracePeriod) {
+    /// @param gracePeriod what to wait for, or `null` for [#awaitCalls()]
+    void release(Runnable gracePeriod) {
         MemorySegment ptr = owningPointer.getAndSet(MemorySegment.NULL);
         if (!MemorySegment.NULL.equals(ptr)) {
             try {
                 if (gracePeriod != null) {
-                    gracePeriod.synchronize();
+                    gracePeriod.run();
+                } else {
+                    awaitCalls();
                 }
                 tryClose(ptr);
             } catch (Throwable throwable) {
@@ -112,6 +125,12 @@ public abstract class NativeObject implements AutoCloseable {
                 LOG.log(System.Logger.Level.ERROR, getClass().getSimpleName() + ".close() failed", throwable);
             }
         }
+    }
+
+    /// Waits until no call on this object is still running, called by [#release()] after the pointer swap and before
+    /// [#tryClose(MemorySegment)]. Does nothing by default: an object that receives no calls of its own has nothing to
+    /// wait for. A database, and every child that receives calls, waits for a grace period of its own domain.
+    void awaitCalls() {
     }
 
     /// Called exactly once with the non-NULL pointer when this object is closed. Implementations release everything

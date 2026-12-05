@@ -73,6 +73,9 @@ public final class TtlDB extends NativeDB
     /// @return handle to the newly created column family; owned by this database
     @Override
     public ColumnFamilyHandle createColumnFamily(ColumnFamilyDescriptor descriptor) {
+        // Explicit section, not a guarded handle: it spans the handle's registration as a child (addColumnFamily), so a
+        // close cannot sweep the children between the downcall and the registration and leak it.
+        int token = enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment handle = (MemorySegment) MH_CREATE_CF_WITH_TTL.invokeExact(
@@ -81,6 +84,8 @@ public final class TtlDB extends NativeDB
             return addColumnFamily(descriptor.name(), handle);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("createColumnFamily failed", t);
+        } finally {
+            exit(token);
         }
     }
 }

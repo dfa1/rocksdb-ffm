@@ -43,6 +43,19 @@ abstract class NativeDB extends NativeObjectParent {
         return domain;
     }
 
+    @Override
+    final Domain callDomain() {
+        return domain;
+    }
+
+    /// Waits for the calls in flight on this database, before anything is released: a close swaps the pointer first.
+    /// The calls on its children are waited for by each child's own release, in [#releaseChildren()].
+    @Override
+    final void awaitCalls() {
+        domain.synchronize();
+    }
+
+
     /// Marks a native call as in flight; pair with [#exit(int)] in a `finally`. The count is raised before the
     /// closed check, and [#close()] swaps the pointer before waiting for the domain's grace period, so one side
     /// always sees the other: either this throws, or the close waits for [#exit(int)].
@@ -110,7 +123,6 @@ abstract class NativeDB extends NativeObjectParent {
 
     @Override
     protected void tryClose(MemorySegment ptr) throws Throwable {
-        domain.synchronize();
         releaseChildren();
         MH_CLOSE.invokeExact(ptr);
     }
@@ -185,9 +197,8 @@ abstract class NativeDB extends NativeObjectParent {
         }
     }
 
-    /// Retires a handle that was dropped natively: unregisters it, so new calls throw, then waits for this database's
-    /// grace period, so every call that already holds the handle has returned, and only then destroys it. Waiting
-    /// for the database's in-flight count to reach zero would not do: under steady load it may never read zero.
+    /// Retires a handle that was dropped natively: unregisters it, so new calls throw, then waits for
+    /// [#awaitArgumentCalls()], so every call that already holds the handle has returned, and only then destroys it.
     ///
     /// @param handle the handle of a column family this database just dropped
     /// @throws IllegalArgumentException if `handle` does not belong to this database
@@ -199,6 +210,6 @@ abstract class NativeDB extends NativeObjectParent {
             }
             return Collections.unmodifiableSequencedMap(copy);
         });
-        handle.release(domain);
+        handle.release(this::awaitArgumentCalls);
     }
 }

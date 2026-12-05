@@ -35,21 +35,27 @@ public final class Checkpoint extends NativeObjectChild {
             ValueLayout.ADDRESS) // errptr
     );
     /// `void rocksdb_checkpoint_create(rocksdb_checkpoint_t* checkpoint, const char* checkpoint_dir, uint64_t log_size_for_flush, char** errptr);`
-    private static final MethodHandle MH_EXPORT = NativeLibrary.downcall(
+    private static final MethodHandle MH_EXPORT = NativeLibrary.guardedDowncall(
         "rocksdb_checkpoint_create",
         FunctionDescriptor.ofVoid(
             ValueLayout.ADDRESS,   // checkpoint
             ValueLayout.ADDRESS,   // checkpoint_dir
             ValueLayout.JAVA_LONG, // log_size_for_flush
-            ValueLayout.ADDRESS) // errptr
+            ValueLayout.ADDRESS),  // errptr
+        Receiver.OWN, Checkpoint.class
     );
     /// `void rocksdb_checkpoint_object_destroy(rocksdb_checkpoint_t* checkpoint);`
     private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
         "rocksdb_checkpoint_object_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
     );
 
+    /// The calls in flight on this checkpoint object, so a close from another thread (its own, or its database's sweep)
+    /// waits for an export instead of destroying the object under it.
+    private final ChildDomain domain;
+
     private Checkpoint(NativeObjectParent owningDb, MemorySegment ptr) {
         super(ptr);
+        this.domain = new ChildDomain();
         // The database this checkpoint object keeps a raw pointer to.
         childOf(owningDb);
     }
@@ -66,14 +72,35 @@ public final class Checkpoint extends NativeObjectChild {
     /// @param db the database to checkpoint
     /// @return a new [Checkpoint] bound to `db`; caller must close it
     public static Checkpoint newCheckpoint(RocksDBReadOperations db) {
+        // Explicit section, not a guarded handle: it spans the checkpoint's registration as a child, so a close cannot sweep
+        // the children between the downcall and the registration and leak it.
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            var ptr = (MemorySegment) MH_CREATE.invokeExact(db.dbPtr(), err);
+            var ptr = (MemorySegment) MH_CREATE.invokeExact(guard.dbPtr(), err);
             NativeCalls.checkError(err);
-            return new Checkpoint((NativeObjectParent) db, ptr);
+            return new Checkpoint(guard, ptr);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("newCheckpoint failed", t);
+        } finally {
+            guard.exit(token);
         }
+    }
+
+    /// @return the domain the calls on this checkpoint object count in
+    ChildDomain domain() {
+        return domain;
+    }
+
+    @Override
+    Domain callDomain() {
+        return domain;
+    }
+
+    @Override
+    void awaitCalls() {
+        domain.synchronize();
     }
 
     /// Exports a consistent snapshot of the database to `checkpointDir`.
@@ -91,7 +118,7 @@ public final class Checkpoint extends NativeObjectChild {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             var dirSeg = arena.allocateFrom(checkpointDir.toString());
-            MH_EXPORT.invokeExact(ptr(), dirSeg, logSizeForFlush.toBytes(), err);
+            MH_EXPORT.invokeExact(this, dirSeg, logSizeForFlush.toBytes(), err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("checkpoint exportTo failed", t);

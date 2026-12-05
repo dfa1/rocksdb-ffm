@@ -28,7 +28,7 @@ public interface RocksDBMonitoringOperations {
     ///
     /// @return a new [LiveFiles] snapshot; caller must close it
     default LiveFiles getLiveFiles() {
-        return LiveFiles.fetch(dbPtr());
+        return LiveFiles.fetch((NativeDB) this);
     }
 
     /// [#getLiveFilesStorageInfo(LiveFilesStorageInfoOptions)] with RocksDB's defaults: no
@@ -36,7 +36,7 @@ public interface RocksDBMonitoringOperations {
     ///
     /// @return a new [LiveFilesStorageInfo] snapshot; caller must close it
     default LiveFilesStorageInfo getLiveFilesStorageInfo() {
-        return LiveFilesStorageInfo.fetch(dbPtr(), MemorySegment.NULL);
+        return LiveFilesStorageInfo.fetch((NativeDB) this, MemorySegment.NULL);
     }
 
     /// Captures every file needed to reconstruct this database — SST, WAL, MANIFEST,
@@ -47,7 +47,7 @@ public interface RocksDBMonitoringOperations {
     /// @param options controls checksum computation and the flush performed before capturing
     /// @return a new [LiveFilesStorageInfo] snapshot; caller must close it
     default LiveFilesStorageInfo getLiveFilesStorageInfo(LiveFilesStorageInfoOptions options) {
-        return LiveFilesStorageInfo.fetch(dbPtr(), options.ptr());
+        return LiveFilesStorageInfo.fetch((NativeDB) this, options.ptr());
     }
 
     /// Estimates the on-disk size, in bytes, of each range in `ranges`, on the default column

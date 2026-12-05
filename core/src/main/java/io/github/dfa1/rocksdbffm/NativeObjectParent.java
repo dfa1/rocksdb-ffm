@@ -115,8 +115,54 @@ abstract class NativeObjectParent extends NativeObjectChild {
 
     /// Releases every still-registered child, synchronously: the first step of a parent's
     /// [#tryClose(MemorySegment)], while its own pointer is still valid.
+    ///
+    /// Children that receive calls ([NativeObjectChild#callDomain()]) go first, each waiting for its own calls to drain,
+    /// and only then the objects that are merely passed as arguments (column family handles, snapshots): a call on a
+    /// child may still be using one, and destroying it first would free it under that call.
     final void releaseChildren() {
+        for (NativeObjectChild child : children) {
+            if (child.callDomain() != null) {
+                child.release();
+            }
+        }
         releaseChildren(NativeObjectChild.class);
+    }
+
+    /// The grace period for retiring an object that the calls on this one, and on its children, take as an argument (a
+    /// column family handle, a snapshot): waits for the calls in flight here, on every child that receives calls and on
+    /// theirs, then on the owners above (a transaction's snapshot may be read through its database). Waiting for the
+    /// database's in-flight count to reach zero would not do: under steady load it may never read zero.
+    ///
+    /// Must not be called from inside a section of any of those domains on the calling thread.
+    final void awaitArgumentCalls() {
+        Domain domain = callDomain();
+        if (domain != null) {
+            domain.synchronize();
+        }
+        awaitChildCalls();
+        NativeObjectParent up = owner();
+        if (up != null) {
+            up.awaitArgumentCalls();
+        }
+    }
+
+    /// Waits for a grace period of the domain of every live child that receives calls, and of their children in turn:
+    /// afterwards, no call that began on any of them before this one is still running. A transaction's iterator is a
+    /// child of the transaction, not of the database, so the walk is transitive.
+    ///
+    /// Retiring an argument object (a column family handle, a snapshot) calls this after waiting on its database's
+    /// domain, because the calls on a child enter the child's domain, not the database's, yet they pass the argument
+    /// along. Must not be called from inside a section of any of those domains on the calling thread.
+    final void awaitChildCalls() {
+        for (NativeObjectChild child : children) {
+            Domain domain = child.callDomain();
+            if (domain != null) {
+                domain.synchronize();
+            }
+            if (child instanceof NativeObjectParent parent) {
+                parent.awaitChildCalls();
+            }
+        }
     }
 
     /// @return `true` if any child is in use by the calling thread, so releasing this object would release it
