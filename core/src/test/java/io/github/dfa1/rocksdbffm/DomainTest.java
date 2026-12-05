@@ -1,7 +1,10 @@
 package io.github.dfa1.rocksdbffm;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -9,12 +12,19 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-class SrcuDomainTest {
+/// The contract of both [Domain]s: the database's [SrcuDomain] and a child's [ChildDomain].
+class DomainTest {
 
-    @Test
-    void synchronize_withNoReaders_returnsAtOnce() {
+    static Stream<Supplier<Domain>> domains() {
+        return Stream.of(SrcuDomain::new, ChildDomain::new);
+    }
+
+
+    @ParameterizedTest
+    @MethodSource("domains")
+    void synchronize_withNoReaders_returnsAtOnce(Supplier<Domain> factory) {
         // Given
-        var domain = new SrcuDomain();
+        var domain = factory.get();
 
         // When
         var thrown = catchThrowable(domain::synchronize);
@@ -24,10 +34,11 @@ class SrcuDomainTest {
         assertThat(domain.openSections()).isZero();
     }
 
-    @Test
-    void synchronize_waitsForAReaderInsideASection() throws Exception {
+    @ParameterizedTest
+    @MethodSource("domains")
+    void synchronize_waitsForAReaderInsideASection(Supplier<Domain> factory) throws Exception {
         // Given -- a reader parked inside a section on another thread
-        var domain = new SrcuDomain();
+        var domain = factory.get();
         var inside = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var reader = CompletableFuture.runAsync(() -> {
@@ -53,10 +64,11 @@ class SrcuDomainTest {
         assertThat(domain.openSections()).isZero();
     }
 
-    @Test
-    void enter_duringAGracePeriod_isNotBlockedAndDoesNotDelayIt() throws Exception {
+    @ParameterizedTest
+    @MethodSource("domains")
+    void enter_duringAGracePeriod_isNotBlockedAndDoesNotDelayIt(Supplier<Domain> factory) throws Exception {
         // Given -- a grace period waiting for a reader that is still inside
-        var domain = new SrcuDomain();
+        var domain = factory.get();
         var inside = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var reader = CompletableFuture.runAsync(() -> {
@@ -90,10 +102,11 @@ class SrcuDomainTest {
         assertThat(domain.openSections()).isZero();
     }
 
-    @Test
-    void synchronize_waitsOnlyForReadersThatBeganBeforeIt() throws Exception {
+    @ParameterizedTest
+    @MethodSource("domains")
+    void synchronize_waitsOnlyForReadersThatBeganBeforeIt(Supplier<Domain> factory) throws Exception {
         // Given -- a reader that enters after a first grace period and never leaves until released
-        var domain = new SrcuDomain();
+        var domain = factory.get();
         domain.synchronize();
         int token = domain.enter();
 
@@ -108,10 +121,11 @@ class SrcuDomainTest {
         assertThat(domain.openSections()).isZero();
     }
 
-    @Test
-    void banksBalance_afterASectionThatThrows() {
+    @ParameterizedTest
+    @MethodSource("domains")
+    void banksBalance_afterASectionThatThrows(Supplier<Domain> factory) {
         // Given
-        var domain = new SrcuDomain();
+        var domain = factory.get();
 
         // When
         var thrown = catchThrowable(() -> {
@@ -138,10 +152,11 @@ class SrcuDomainTest {
         assertThat(domain.openSections()).isZero();
     }
 
-    @Test
-    void synchronize_underConcurrentReadersAndGracePeriods_neverHangsAndBalances() throws Exception {
+    @ParameterizedTest
+    @MethodSource("domains")
+    void synchronize_underConcurrentReadersAndGracePeriods_neverHangsAndBalances(Supplier<Domain> factory) throws Exception {
         // Given
-        var domain = new SrcuDomain();
+        var domain = factory.get();
         var stop = new java.util.concurrent.atomic.AtomicBoolean();
         var readers = java.util.stream.IntStream.range(0, 4).mapToObj(_ -> CompletableFuture.runAsync(() -> {
             while (!stop.get()) {
