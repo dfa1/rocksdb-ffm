@@ -172,6 +172,22 @@ class CompactionControlTest {
     }
 
     @Test
+    void compactOptions_skipMissingBlobFilesRoundtrip() {
+        // Given
+        try (var opts = CompactOptions.newCompactOptions()) {
+            // When
+            var defaultValue = opts.isSkipMissingBlobFiles();
+            var enabled = opts.setSkipMissingBlobFiles(true).isSkipMissingBlobFiles();
+            var disabled = opts.setSkipMissingBlobFiles(false).isSkipMissingBlobFiles();
+
+            // Then
+            assertThat(defaultValue).isFalse();
+            assertThat(enabled).isTrue();
+            assertThat(disabled).isFalse();
+        }
+    }
+
+    @Test
     void compactOptions_roundtrip() {
         // Given / When
         try (var opts = CompactOptions.newCompactOptions()
