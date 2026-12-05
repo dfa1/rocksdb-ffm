@@ -92,12 +92,20 @@ abstract class NativeDB extends NativeObjectParent {
     /// @throws IllegalStateException if called from inside such a callback
     @Override
     public void close() {
-        if (inCallback()) {
-            throw new IllegalStateException("a database cannot be closed from inside a callback: "
-                                                    + "whatever invoked the callback is still using it. Close it once the callback has returned, "
-                                                    + "or from another thread");
-        }
+        refuseFromInsideCallback("a database cannot be closed");
         super.close();
+    }
+
+    /// Throws if the calling thread is inside a callback this library is running: whatever invoked it is still in a
+    /// section of this database's domain, so a grace period started here would wait for itself.
+    ///
+    /// @param what what the caller refuses to do, as a sentence subject: "a database cannot be closed"
+    /// @throws IllegalStateException if called from inside such a callback
+    final void refuseFromInsideCallback(String what) {
+        if (inCallback()) {
+            throw new IllegalStateException(what + " from inside a callback: whatever invoked the callback is still "
+                                                    + "using it. Do it once the callback has returned, or from another thread");
+        }
     }
 
     @Override
@@ -177,7 +185,9 @@ abstract class NativeDB extends NativeObjectParent {
         }
     }
 
-    /// Releases a handle that was dropped natively; releasing it also unregisters it.
+    /// Retires a handle that was dropped natively: unregisters it, so new calls throw, then waits for this database's
+    /// grace period, so every call that already holds the handle has returned, and only then destroys it. Waiting
+    /// for the database's in-flight count to reach zero would not do: under steady load it may never read zero.
     ///
     /// @param handle the handle of a column family this database just dropped
     /// @throws IllegalArgumentException if `handle` does not belong to this database
@@ -189,6 +199,6 @@ abstract class NativeDB extends NativeObjectParent {
             }
             return Collections.unmodifiableSequencedMap(copy);
         });
-        handle.release();
+        handle.release(domain);
     }
 }

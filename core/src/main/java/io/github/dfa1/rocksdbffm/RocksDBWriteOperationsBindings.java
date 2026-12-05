@@ -79,8 +79,8 @@ final class RocksDBWriteOperationsBindings {
         "rocksdb_create_column_family", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
     );
     /// `void rocksdb_drop_column_family(rocksdb_t* db, rocksdb_column_family_handle_t* handle, char** errptr);`
-    private static final MethodHandle MH_DROP_CF = NativeLibrary.downcall(
-        "rocksdb_drop_column_family", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_DROP_CF = NativeLibrary.guardedDowncall(
+        "rocksdb_drop_column_family", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), NativeDB.class, ColumnFamilyHandle.class
     );
 
     private RocksDBWriteOperationsBindings() {
@@ -392,11 +392,14 @@ final class RocksDBWriteOperationsBindings {
     }
 
     static void dropCf(NativeDB db, ColumnFamilyHandle handle) {
-        // Before the native drop: it acts on whichever database the handle belongs to, not on `db`.
+        // Both checks come before the native drop. Ownership: it acts on whichever database the handle belongs to, not
+        // on `db`. Callback: the retire below waits for every call in flight on `db`, this thread's callback included.
         db.requireOwns(handle);
+        db.refuseFromInsideCallback("a column family cannot be dropped");
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_DROP_CF.invokeExact(db.dbPtr(), handle.ptr(), err);
+            // The call is guarded, so it ends before the retire's grace period starts: a section never waits for itself.
+            MH_DROP_CF.invokeExact(db, handle, err);
             NativeCalls.checkError(err);
             db.removeColumnFamily(handle);
         } catch (Throwable t) {

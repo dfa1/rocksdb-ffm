@@ -610,10 +610,13 @@ public final class TransactionDB extends NativeDBWithBaseDB
     }
 
     /// Drops the column family identified by `handle`.
-    /// The handle is released by this call and no longer valid for reads/writes.
+    /// The handle is released by this call and no longer valid for reads/writes: a later call with it throws
+    /// [IllegalStateException]. Calls on other threads that already use the handle finish first, so this waits for
+    /// the longest of them (an unrelated long call on this database counts too).
     ///
     /// @param handle handle of the column family to drop
     /// @throws IllegalArgumentException if `handle` does not belong to this database
+    /// @throws IllegalStateException    if called from inside a callback this library is running
     public void dropColumnFamily(ColumnFamilyHandle handle) {
         RocksDBWriteOperationsBindings.dropCf(this, handle);
     }
