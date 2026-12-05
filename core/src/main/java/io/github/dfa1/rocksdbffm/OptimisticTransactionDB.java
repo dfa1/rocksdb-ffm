@@ -32,66 +32,66 @@ import java.lang.invoke.MethodHandle;
 /// }
 /// ```
 public final class OptimisticTransactionDB extends NativeDBWithBaseDB
-		implements RocksDBReadOperations, RocksDBWriteOperations, RocksDBCompactionOperations, RocksDBMonitoringOperations, RocksDBTracingOperations {
+        implements RocksDBReadOperations, RocksDBWriteOperations, RocksDBCompactionOperations, RocksDBMonitoringOperations, RocksDBTracingOperations {
 
-	// -----------------------------------------------------------------------
-	// Method handles unique to OptimisticTransactionDB
-	// -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // Method handles unique to OptimisticTransactionDB
+    // -----------------------------------------------------------------------
 
-	/// `void rocksdb_optimistictransactiondb_close(rocksdb_optimistictransactiondb_t* otxn_db);`
-	private static final MethodHandle MH_CLOSE = NativeLibrary.downcall(
-		"rocksdb_optimistictransactiondb_close", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
-	);
-	/// `rocksdb_transaction_t* rocksdb_optimistictransaction_begin(rocksdb_optimistictransactiondb_t* otxn_db, const rocksdb_writeoptions_t* write_options, const rocksdb_optimistictransaction_options_t* otxn_options, rocksdb_transaction_t* old_txn);`
-	private static final MethodHandle MH_BEGIN = NativeLibrary.downcall(
-		"rocksdb_optimistictransaction_begin", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
-	/// `void rocksdb_optimistictransactiondb_close_base_db(rocksdb_t* base_db);`
-	private static final MethodHandle MH_CLOSE_BASE_DB = NativeLibrary.downcall(
-		"rocksdb_optimistictransactiondb_close_base_db", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
-	);
+    /// `void rocksdb_optimistictransactiondb_close(rocksdb_optimistictransactiondb_t* otxn_db);`
+    private static final MethodHandle MH_CLOSE = NativeLibrary.downcall(
+        "rocksdb_optimistictransactiondb_close", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
+    );
+    /// `rocksdb_transaction_t* rocksdb_optimistictransaction_begin(rocksdb_optimistictransactiondb_t* otxn_db, const rocksdb_writeoptions_t* write_options, const rocksdb_optimistictransaction_options_t* otxn_options, rocksdb_transaction_t* old_txn);`
+    private static final MethodHandle MH_BEGIN = NativeLibrary.downcall(
+        "rocksdb_optimistictransaction_begin", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
+    /// `void rocksdb_optimistictransactiondb_close_base_db(rocksdb_t* base_db);`
+    private static final MethodHandle MH_CLOSE_BASE_DB = NativeLibrary.downcall(
+        "rocksdb_optimistictransactiondb_close_base_db", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
+    );
 
-	OptimisticTransactionDB(MemorySegment ptr, MemorySegment baseDb) {
-		super(ptr, baseDb);
-	}
+    OptimisticTransactionDB(MemorySegment ptr, MemorySegment baseDb) {
+        super(ptr, baseDb);
+    }
 
-	// -----------------------------------------------------------------------
-	// Transaction API
-	// -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // Transaction API
+    // -----------------------------------------------------------------------
 
-	/// Begins a new optimistic transaction using the supplied write options and
-	/// default [OptimisticTransactionOptions].
-	///
-	/// @param writeOptions write options for the transaction
-	/// @return a new [Transaction]; caller must close it
-	public Transaction beginTransaction(WriteOptions writeOptions) {
-		return beginTransaction(writeOptions, OptimisticTransactionOptions.DEFAULTS);
-	}
+    /// Begins a new optimistic transaction using the supplied write options and
+    /// default [OptimisticTransactionOptions].
+    ///
+    /// @param writeOptions write options for the transaction
+    /// @return a new [Transaction]; caller must close it
+    public Transaction beginTransaction(WriteOptions writeOptions) {
+        return beginTransaction(writeOptions, OptimisticTransactionOptions.DEFAULTS);
+    }
 
-	/// Begins a new optimistic transaction using the supplied write options and
-	/// transaction options.
-	///
-	/// @param writeOptions write options for the transaction
-	/// @param txnOptions   optimistic transaction options
-	/// @return a new [Transaction]; caller must close it
-	public Transaction beginTransaction(WriteOptions writeOptions, OptimisticTransactionOptions txnOptions) {
-		try {
-			MemorySegment txnPtr = (MemorySegment) MH_BEGIN.invokeExact(
-					ptr(), writeOptions.ptr(), txnOptions.ptr(), MemorySegment.NULL);
-			return new Transaction(this, txnPtr, txnOptions.getSetSnapshot());
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("beginTransaction failed", t);
-		}
-	}
+    /// Begins a new optimistic transaction using the supplied write options and
+    /// transaction options.
+    ///
+    /// @param writeOptions write options for the transaction
+    /// @param txnOptions   optimistic transaction options
+    /// @return a new [Transaction]; caller must close it
+    public Transaction beginTransaction(WriteOptions writeOptions, OptimisticTransactionOptions txnOptions) {
+        try {
+            MemorySegment txnPtr = (MemorySegment) MH_BEGIN.invokeExact(
+                    ptr(), writeOptions.ptr(), txnOptions.ptr(), MemorySegment.NULL);
+            return new Transaction(this, txnPtr, txnOptions.getSetSnapshot());
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("beginTransaction failed", t);
+        }
+    }
 
-	// -----------------------------------------------------------------------
-	// AutoCloseable
-	// -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // AutoCloseable
+    // -----------------------------------------------------------------------
 
-	@Override
-	protected void tryClose(MemorySegment ptr, MemorySegment baseDb) throws Throwable {
-		releaseChildren();
-		MH_CLOSE_BASE_DB.invokeExact(baseDb);
-		MH_CLOSE.invokeExact(ptr);
-	}
+    @Override
+    protected void tryClose(MemorySegment ptr, MemorySegment baseDb) throws Throwable {
+        releaseChildren();
+        MH_CLOSE_BASE_DB.invokeExact(baseDb);
+        MH_CLOSE.invokeExact(ptr);
+    }
 }

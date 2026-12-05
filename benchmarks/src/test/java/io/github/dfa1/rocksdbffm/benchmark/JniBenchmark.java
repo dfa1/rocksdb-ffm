@@ -39,123 +39,123 @@ import java.util.concurrent.TimeUnit;
 @Fork(value = 1, jvmArgsPrepend = {"--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"})
 public class JniBenchmark {
 
-	static {
-		RocksDB.loadLibrary();
-	}
+    static {
+        RocksDB.loadLibrary();
+    }
 
-	private RocksDB db;
-	private Options options;
-	private WriteOptions writeOptions;
-	private WriteOptions noWalWriteOptions;
-	private ReadOptions readOptions;
-	private Path dbPath;
+    private RocksDB db;
+    private Options options;
+    private WriteOptions writeOptions;
+    private WriteOptions noWalWriteOptions;
+    private ReadOptions readOptions;
+    private Path dbPath;
 
-	// byte[] tier
-	private byte[] writeKey;
-	private byte[] writeValue;
-	private byte[] readKey;
+    // byte[] tier
+    private byte[] writeKey;
+    private byte[] writeValue;
+    private byte[] readKey;
 
-	// ByteBuffer tier
-	private ByteBuffer writeKeyBuf;
-	private ByteBuffer writeValBuf;
-	private ByteBuffer readKeyBuf;
-	private ByteBuffer readValBuf;
+    // ByteBuffer tier
+    private ByteBuffer writeKeyBuf;
+    private ByteBuffer writeValBuf;
+    private ByteBuffer readKeyBuf;
+    private ByteBuffer readValBuf;
 
-	private WriteBatch batch;
-	private byte[][] batchKeys;
-	private byte[][] batchValues;
+    private WriteBatch batch;
+    private byte[][] batchKeys;
+    private byte[][] batchValues;
 
-	@Setup(Level.Trial)
-	public void setup() throws Exception {
-		dbPath = Files.createTempDirectory("bench-jni-");
-		options = new Options().setCreateIfMissing(true);
-		db = RocksDB.open(options, dbPath.toString());
-		writeOptions = new WriteOptions();
-		noWalWriteOptions = new WriteOptions().setDisableWAL(true);
-		readOptions = new ReadOptions();
+    @Setup(Level.Trial)
+    public void setup() throws Exception {
+        dbPath = Files.createTempDirectory("bench-jni-");
+        options = new Options().setCreateIfMissing(true);
+        db = RocksDB.open(options, dbPath.toString());
+        writeOptions = new WriteOptions();
+        noWalWriteOptions = new WriteOptions().setDisableWAL(true);
+        readOptions = new ReadOptions();
 
-		// --- byte[] tier ---
-		writeKey = TestData.WRITE_KEY_BYTES.clone();
-		writeValue = TestData.WRITE_VALUE_BYTES.clone();
-		readKey = TestData.READ_KEY_BYTES.clone();
+        // --- byte[] tier ---
+        writeKey = TestData.WRITE_KEY_BYTES.clone();
+        writeValue = TestData.WRITE_VALUE_BYTES.clone();
+        readKey = TestData.READ_KEY_BYTES.clone();
 
-		// --- ByteBuffer tier ---
-		writeKeyBuf = ByteBuffer.allocateDirect(TestData.WRITE_KEY_BYTES.length);
-		writeKeyBuf.put(TestData.WRITE_KEY_BYTES).flip();
-		writeValBuf = ByteBuffer.allocateDirect(TestData.WRITE_VALUE_BYTES.length);
-		writeValBuf.put(TestData.WRITE_VALUE_BYTES).flip();
-		readKeyBuf = ByteBuffer.allocateDirect(TestData.READ_KEY_BYTES.length);
-		readKeyBuf.put(TestData.READ_KEY_BYTES).flip();
-		readValBuf = ByteBuffer.allocateDirect(64);
+        // --- ByteBuffer tier ---
+        writeKeyBuf = ByteBuffer.allocateDirect(TestData.WRITE_KEY_BYTES.length);
+        writeKeyBuf.put(TestData.WRITE_KEY_BYTES).flip();
+        writeValBuf = ByteBuffer.allocateDirect(TestData.WRITE_VALUE_BYTES.length);
+        writeValBuf.put(TestData.WRITE_VALUE_BYTES).flip();
+        readKeyBuf = ByteBuffer.allocateDirect(TestData.READ_KEY_BYTES.length);
+        readKeyBuf.put(TestData.READ_KEY_BYTES).flip();
+        readValBuf = ByteBuffer.allocateDirect(64);
 
-		// Seed the read key
-		db.put(TestData.READ_KEY_BYTES, TestData.READ_VALUE_BYTES);
+        // Seed the read key
+        db.put(TestData.READ_KEY_BYTES, TestData.READ_VALUE_BYTES);
 
-		batchKeys = TestData.batchKeys();
-		batchValues = TestData.batchValues();
-		batch = new WriteBatch();
-	}
+        batchKeys = TestData.batchKeys();
+        batchValues = TestData.batchValues();
+        batch = new WriteBatch();
+    }
 
-	@TearDown(Level.Trial)
-	public void teardown() throws Exception {
-		batch.close();
-		db.close();
-		options.close();
-		writeOptions.close();
-		noWalWriteOptions.close();
-		readOptions.close();
-		TestData.deleteDir(dbPath);
-	}
+    @TearDown(Level.Trial)
+    public void teardown() throws Exception {
+        batch.close();
+        db.close();
+        options.close();
+        writeOptions.close();
+        noWalWriteOptions.close();
+        readOptions.close();
+        TestData.deleteDir(dbPath);
+    }
 
-	// ---- byte[] tier -------------------------------------------------------
+    // ---- byte[] tier -------------------------------------------------------
 
-	@Benchmark
-	public void writesBytes() throws Exception {
-		db.put(writeKey, writeValue);
-	}
+    @Benchmark
+    public void writesBytes() throws Exception {
+        db.put(writeKey, writeValue);
+    }
 
-	@Benchmark
-	public void writesBytesNoWal() throws Exception {
-		db.put(noWalWriteOptions, writeKey, writeValue);
-	}
+    @Benchmark
+    public void writesBytesNoWal() throws Exception {
+        db.put(noWalWriteOptions, writeKey, writeValue);
+    }
 
-	@Benchmark
-	public byte[] readsBytes() throws Exception {
-		return db.get(readKey);
-	}
+    @Benchmark
+    public byte[] readsBytes() throws Exception {
+        return db.get(readKey);
+    }
 
-	// ---- ByteBuffer tier ---------------------------------------------------
+    // ---- ByteBuffer tier ---------------------------------------------------
 
-	@Benchmark
-	public void writesDirectByteBuffer() throws Exception {
-		writeKeyBuf.rewind();
-		writeValBuf.rewind();
-		db.put(writeOptions, writeKeyBuf, writeValBuf);
-	}
+    @Benchmark
+    public void writesDirectByteBuffer() throws Exception {
+        writeKeyBuf.rewind();
+        writeValBuf.rewind();
+        db.put(writeOptions, writeKeyBuf, writeValBuf);
+    }
 
-	@Benchmark
-	public int readsDirectByteBuffer() throws Exception {
-		readKeyBuf.rewind();
-		readValBuf.clear();
-		return db.get(readOptions, readKeyBuf, readValBuf);
-	}
+    @Benchmark
+    public int readsDirectByteBuffer() throws Exception {
+        readKeyBuf.rewind();
+        readValBuf.clear();
+        return db.get(readOptions, readKeyBuf, readValBuf);
+    }
 
-	// ---- batch (byte[] keys) -----------------------------------------------
+    // ---- batch (byte[] keys) -----------------------------------------------
 
-	@Benchmark
-	public void batchWrites() throws Exception {
-		batch.clear();
-		for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
-			batch.put(batchKeys[i], batchValues[i]);
-		}
-		db.write(writeOptions, batch);
-	}
+    @Benchmark
+    public void batchWrites() throws Exception {
+        batch.clear();
+        for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
+            batch.put(batchKeys[i], batchValues[i]);
+        }
+        db.write(writeOptions, batch);
+    }
 
-	static void main() throws Exception {
-		org.openjdk.jmh.runner.options.Options opt = new org.openjdk.jmh.runner.options.OptionsBuilder()
-				.include(JniBenchmark.class.getSimpleName())
-				.build();
+    static void main() throws Exception {
+        org.openjdk.jmh.runner.options.Options opt = new org.openjdk.jmh.runner.options.OptionsBuilder()
+                .include(JniBenchmark.class.getSimpleName())
+                .build();
 
-		new org.openjdk.jmh.runner.Runner(opt).run();
-	}
+        new org.openjdk.jmh.runner.Runner(opt).run();
+    }
 }

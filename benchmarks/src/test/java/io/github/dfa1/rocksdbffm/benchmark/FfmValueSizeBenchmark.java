@@ -81,194 +81,194 @@ import java.util.concurrent.TimeUnit;
 @Warmup(iterations = 3, time = 1)
 @Measurement(iterations = 5, time = 1)
 @Fork(value = 3, jvmArgsPrepend = {"--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow",
-		"-Xms4g", "-Xmx4g", "-XX:+AlwaysPreTouch"})
+        "-Xms4g", "-Xmx4g", "-XX:+AlwaysPreTouch"})
 public class FfmValueSizeBenchmark {
 
-	private static final int KEY_SIZE = 16;
+    private static final int KEY_SIZE = 16;
 
-	/// Target on-disk size per trial. Key count is derived from this rather than fixed, so
-	/// the 1 MB end of the sweep does not write a 1000 x 1 MB = 1 GB database (and then
-	/// compact it) for every trial while the 8 B end writes 8 KB.
-	private static final long TARGET_DB_BYTES = 32L * 1024 * 1024;
+    /// Target on-disk size per trial. Key count is derived from this rather than fixed, so
+    /// the 1 MB end of the sweep does not write a 1000 x 1 MB = 1 GB database (and then
+    /// compact it) for every trial while the 8 B end writes 8 KB.
+    private static final long TARGET_DB_BYTES = 32L * 1024 * 1024;
 
-	/// Floor keeps the largest value sizes honest (a handful of keys is still an LSM, and
-	/// 50 x 1 MB is a manageable 50 MB); ceiling keeps the smallest sizes from spending
-	/// the whole trial in setup writing millions of tiny keys.
-	private static final int MIN_KEYS = 50;
-	private static final int MAX_KEYS = 20_000;
+    /// Floor keeps the largest value sizes honest (a handful of keys is still an LSM, and
+    /// 50 x 1 MB is a manageable 50 MB); ceiling keeps the smallest sizes from spending
+    /// the whole trial in setup writing millions of tiny keys.
+    private static final int MIN_KEYS = 50;
+    private static final int MAX_KEYS = 20_000;
 
-	private ReadWriteDB db;
-	private Path dbPath;
-	private Arena arena;
+    private ReadWriteDB db;
+    private Path dbPath;
+    private Arena arena;
 
-	// JMH requires @Param fields to be public. Dense between 1 KB and 64 KB, where the
-	// crossover sits.
-	@Param({"8", "64", "256", "1024", "2048", "4096", "8192", "16384", "32768", "65536", "262144", "1048576"})
-	public int valueSize;
+    // JMH requires @Param fields to be public. Dense between 1 KB and 64 KB, where the
+    // crossover sits.
+    @Param({"8", "64", "256", "1024", "2048", "4096", "8192", "16384", "32768", "65536", "262144", "1048576"})
+    public int valueSize;
 
-	@Param({"hot", "uniform"})
-	public String access;
+    @Param({"hot", "uniform"})
+    public String access;
 
-	// The same keys in each tier's own representation, indexed by order[cursor].
-	private byte[][] keysBytes;
-	private MemorySegment[] keysMemorySegment;
-	private ByteBuffer[] keysByteBuffer;
-	private int[] order;
-	private int cursor;
+    // The same keys in each tier's own representation, indexed by order[cursor].
+    private byte[][] keysBytes;
+    private MemorySegment[] keysMemorySegment;
+    private ByteBuffer[] keysByteBuffer;
+    private int[] order;
+    private int cursor;
 
-	// Pre-allocated exactly once at trial size, reused across all invocations -- models a
-	// caller who already knows the value size and sizes their buffer accordingly.
-	private MemorySegment valueMemorySegment;
-	private ByteBuffer valueByteBuffer;
+    // Pre-allocated exactly once at trial size, reused across all invocations -- models a
+    // caller who already knows the value size and sizes their buffer accordingly.
+    private MemorySegment valueMemorySegment;
+    private ByteBuffer valueByteBuffer;
 
-	// Mappers are created once and return a shared constant, so neither tier allocates per
-	// call (a fresh capturing lambda or an autoboxed Long would); same idea as
-	// MultiGetScaleBenchmark's zeroCopyMapper.
-	private long sizeSink;
-	private final Mapper<Boolean> sizeMapper;
-	private final Mapper<Boolean> copyMapper;
+    // Mappers are created once and return a shared constant, so neither tier allocates per
+    // call (a fresh capturing lambda or an autoboxed Long would); same idea as
+    // MultiGetScaleBenchmark's zeroCopyMapper.
+    private long sizeSink;
+    private final Mapper<Boolean> sizeMapper;
+    private final Mapper<Boolean> copyMapper;
 
-	public FfmValueSizeBenchmark() {
-		this.sizeMapper = value -> {
-			sizeSink += value.byteSize();
-			return Boolean.TRUE;
-		};
-		this.copyMapper = value -> {
-			MemorySegment.copy(value, 0, valueMemorySegment, 0, value.byteSize());
-			return Boolean.TRUE;
-		};
-	}
+    public FfmValueSizeBenchmark() {
+        this.sizeMapper = value -> {
+            sizeSink += value.byteSize();
+            return Boolean.TRUE;
+        };
+        this.copyMapper = value -> {
+            MemorySegment.copy(value, 0, valueMemorySegment, 0, value.byteSize());
+            return Boolean.TRUE;
+        };
+    }
 
-	@Setup(Level.Trial)
-	public void setup() throws Exception {
-		dbPath = Files.createTempDirectory("bench-ffm-valuesize-");
-		try (Options createOptions = Options.newOptions().setCreateIfMissing(true)) {
-			db = RocksDB.openReadWrite(dbPath, createOptions);
-		}
-		arena = Arena.ofConfined();
+    @Setup(Level.Trial)
+    public void setup() throws Exception {
+        dbPath = Files.createTempDirectory("bench-ffm-valuesize-");
+        try (Options createOptions = Options.newOptions().setCreateIfMissing(true)) {
+            db = RocksDB.openReadWrite(dbPath, createOptions);
+        }
+        arena = Arena.ofConfined();
 
-		int keyCount = (int) Math.clamp(TARGET_DB_BYTES / valueSize, MIN_KEYS, MAX_KEYS);
+        int keyCount = (int) Math.clamp(TARGET_DB_BYTES / valueSize, MIN_KEYS, MAX_KEYS);
 
-		Random random = new Random(42);
-		keysBytes = new byte[keyCount][];
-		keysMemorySegment = new MemorySegment[keyCount];
-		keysByteBuffer = new ByteBuffer[keyCount];
-		byte[] value = new byte[valueSize];
-		for (int i = 0; i < keyCount; i++) {
-			byte[] key = new byte[KEY_SIZE];
-			random.nextBytes(key);
-			random.nextBytes(value);
-			db.put(key, value);
-			keysBytes[i] = key;
-			keysMemorySegment[i] = arena.allocateFrom(ValueLayout.JAVA_BYTE, key);
-			keysByteBuffer[i] = ByteBuffer.allocateDirect(KEY_SIZE).put(key).flip();
-		}
+        Random random = new Random(42);
+        keysBytes = new byte[keyCount][];
+        keysMemorySegment = new MemorySegment[keyCount];
+        keysByteBuffer = new ByteBuffer[keyCount];
+        byte[] value = new byte[valueSize];
+        for (int i = 0; i < keyCount; i++) {
+            byte[] key = new byte[KEY_SIZE];
+            random.nextBytes(key);
+            random.nextBytes(value);
+            db.put(key, value);
+            keysBytes[i] = key;
+            keysMemorySegment[i] = arena.allocateFrom(ValueLayout.JAVA_BYTE, key);
+            keysByteBuffer[i] = ByteBuffer.allocateDirect(KEY_SIZE).put(key).flip();
+        }
 
-		// Settle the LSM before measuring, for the same reason as FfmScaleBenchmark: an
-		// unflushed memtable makes the read a skiplist probe rather than a real lookup,
-		// and leaves the result at the mercy of background compaction timing.
-		try (FlushOptions flushOptions = FlushOptions.newFlushOptions().setWait(true)) {
-			db.flush(flushOptions);
-		}
-		db.compactRange();
+        // Settle the LSM before measuring, for the same reason as FfmScaleBenchmark: an
+        // unflushed memtable makes the read a skiplist probe rather than a real lookup,
+        // and leaves the result at the mercy of background compaction timing.
+        try (FlushOptions flushOptions = FlushOptions.newFlushOptions().setWait(true)) {
+            db.flush(flushOptions);
+        }
+        db.compactRange();
 
-		order = new int[keyCount];
-		if (access.equals("hot")) {
-			Arrays.fill(order, keyCount / 2);
-		} else {
-			for (int i = 0; i < keyCount; i++) {
-				order[i] = i;
-			}
-			for (int i = keyCount - 1; i > 0; i--) {
-				int j = random.nextInt(i + 1);
-				int tmp = order[i];
-				order[i] = order[j];
-				order[j] = tmp;
-			}
-		}
+        order = new int[keyCount];
+        if (access.equals("hot")) {
+            Arrays.fill(order, keyCount / 2);
+        } else {
+            for (int i = 0; i < keyCount; i++) {
+                order[i] = i;
+            }
+            for (int i = keyCount - 1; i > 0; i--) {
+                int j = random.nextInt(i + 1);
+                int tmp = order[i];
+                order[i] = order[j];
+                order[j] = tmp;
+            }
+        }
 
-		valueMemorySegment = arena.allocate(valueSize);
-		valueByteBuffer = ByteBuffer.allocateDirect(valueSize);
+        valueMemorySegment = arena.allocate(valueSize);
+        valueByteBuffer = ByteBuffer.allocateDirect(valueSize);
 
-		verifyEveryTierReadsTheValue();
-	}
+        verifyEveryTierReadsTheValue();
+    }
 
-	/// One call per tier before measuring, so a tier silently returning NotFound or
-	/// NotEnoughCapacity (and so measuring a cheaper path) fails the trial instead.
-	private void verifyEveryTierReadsTheValue() {
-		check(readsValueViaByteArray().length == valueSize, "byte[]");
-		check(readsValueViaDirectByteBuffer() instanceof CopyResult.Copied, "DirectByteBuffer");
-		check(readsValueViaMemorySegment() instanceof CopyResult.Copied, "MemorySegment");
-		sizeSink = 0;
-		check(readsValueViaPinned() == Boolean.TRUE && sizeSink == valueSize, "Mapper (size)");
-		check(readsValueViaPinnedCopy() == Boolean.TRUE, "Mapper (copy)");
-		cursor = 0;
-	}
+    /// One call per tier before measuring, so a tier silently returning NotFound or
+    /// NotEnoughCapacity (and so measuring a cheaper path) fails the trial instead.
+    private void verifyEveryTierReadsTheValue() {
+        check(readsValueViaByteArray().length == valueSize, "byte[]");
+        check(readsValueViaDirectByteBuffer() instanceof CopyResult.Copied, "DirectByteBuffer");
+        check(readsValueViaMemorySegment() instanceof CopyResult.Copied, "MemorySegment");
+        sizeSink = 0;
+        check(readsValueViaPinned() == Boolean.TRUE && sizeSink == valueSize, "Mapper (size)");
+        check(readsValueViaPinnedCopy() == Boolean.TRUE, "Mapper (copy)");
+        cursor = 0;
+    }
 
-	private static void check(boolean ok, String tier) {
-		if (!ok) {
-			throw new IllegalStateException(tier + " tier did not read the full value");
-		}
-	}
+    private static void check(boolean ok, String tier) {
+        if (!ok) {
+            throw new IllegalStateException(tier + " tier did not read the full value");
+        }
+    }
 
-	@TearDown(Level.Trial)
-	public void teardown() throws IOException {
-		db.close();
-		arena.close();
-		TestData.deleteDir(dbPath);
-	}
+    @TearDown(Level.Trial)
+    public void teardown() throws IOException {
+        db.close();
+        arena.close();
+        TestData.deleteDir(dbPath);
+    }
 
-	private int nextKey() {
-		int i = order[cursor];
-		if (++cursor == order.length) {
-			cursor = 0;
-		}
-		return i;
-	}
+    private int nextKey() {
+        int i = order[cursor];
+        if (++cursor == order.length) {
+            cursor = 0;
+        }
+        return i;
+    }
 
-	@Benchmark
-	public byte[] readsValueViaByteArray() {
-		return db.get(keysBytes[nextKey()]);
-	}
+    @Benchmark
+    public byte[] readsValueViaByteArray() {
+        return db.get(keysBytes[nextKey()]);
+    }
 
-	@Benchmark
-	public CopyResult readsValueViaDirectByteBuffer() {
-		ByteBuffer key = keysByteBuffer[nextKey()];
-		key.rewind();
-		valueByteBuffer.clear();
-		return db.get(key, valueByteBuffer);
-	}
+    @Benchmark
+    public CopyResult readsValueViaDirectByteBuffer() {
+        ByteBuffer key = keysByteBuffer[nextKey()];
+        key.rewind();
+        valueByteBuffer.clear();
+        return db.get(key, valueByteBuffer);
+    }
 
-	@Benchmark
-	public CopyResult readsValueViaMemorySegment() {
-		return db.get(keysMemorySegment[nextKey()], valueMemorySegment);
-	}
+    @Benchmark
+    public CopyResult readsValueViaMemorySegment() {
+        return db.get(keysMemorySegment[nextKey()], valueMemorySegment);
+    }
 
-	@Benchmark
-	public Boolean readsValueViaPinned() {
-		return db.get(keysMemorySegment[nextKey()], sizeMapper);
-	}
+    @Benchmark
+    public Boolean readsValueViaPinned() {
+        return db.get(keysMemorySegment[nextKey()], sizeMapper);
+    }
 
-	@Benchmark
-	public Boolean readsValueViaPinnedCopy() {
-		return db.get(keysMemorySegment[nextKey()], copyMapper);
-	}
+    @Benchmark
+    public Boolean readsValueViaPinnedCopy() {
+        return db.get(keysMemorySegment[nextKey()], copyMapper);
+    }
 
-	/// Runs this class with [GCProfiler] attached, so `gc.alloc.rate.norm` shows each tier's
-	/// per-call heap allocation next to its time. `-Djmh.forks=<n>` overrides the `@Fork` count
-	/// above, and `-Djmh.access=hot` or `=uniform` runs one access pattern only.
-	static void main() throws Exception {
-		OptionsBuilder builder = new OptionsBuilder();
-		builder.addProfiler(GCProfiler.class);
-		builder.include(FfmValueSizeBenchmark.class.getSimpleName());
-		String forks = System.getProperty("jmh.forks");
-		if (forks != null) {
-			builder.forks(Integer.parseInt(forks));
-		}
-		String access = System.getProperty("jmh.access");
-		if (access != null) {
-			builder.param("access", access);
-		}
-		new org.openjdk.jmh.runner.Runner(builder.build()).run();
-	}
+    /// Runs this class with [GCProfiler] attached, so `gc.alloc.rate.norm` shows each tier's
+    /// per-call heap allocation next to its time. `-Djmh.forks=<n>` overrides the `@Fork` count
+    /// above, and `-Djmh.access=hot` or `=uniform` runs one access pattern only.
+    static void main() throws Exception {
+        OptionsBuilder builder = new OptionsBuilder();
+        builder.addProfiler(GCProfiler.class);
+        builder.include(FfmValueSizeBenchmark.class.getSimpleName());
+        String forks = System.getProperty("jmh.forks");
+        if (forks != null) {
+            builder.forks(Integer.parseInt(forks));
+        }
+        String access = System.getProperty("jmh.access");
+        if (access != null) {
+            builder.param("access", access);
+        }
+        new org.openjdk.jmh.runner.Runner(builder.build()).run();
+    }
 }

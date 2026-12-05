@@ -258,7 +258,7 @@ type (`ReadWriteDB`, `TtlDB`, …) or its capability interface, not on `RocksDB`
   ```java
   /// `rocksdb_filterpolicy_t* rocksdb_filterpolicy_create_bloom(double bits_per_key);`
   private static final MethodHandle MH_CREATE_BLOOM = NativeLibrary.downcall(
-  		"rocksdb_filterpolicy_create_bloom", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.JAVA_DOUBLE)
+        "rocksdb_filterpolicy_create_bloom", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.JAVA_DOUBLE)
   );
   ```
   Symbol name and descriptor on one indented line, `);` on its own line. A descriptor with per-argument comments may wrap its arguments, but keeps the same `downcall(` / `);` frame. Why: the prototype comment, the symbol and the descriptor sit together, and there is no second place to look for a handle's definition

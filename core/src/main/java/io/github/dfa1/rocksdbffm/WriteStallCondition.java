@@ -15,21 +15,21 @@ package io.github.dfa1.rocksdbffm;
 /// function, relying on the vendored `c.cc` source rather than a published API contract.
 public enum WriteStallCondition {
 
-	/// Writes are being delayed (slowed down) but not stopped.
-	DELAYED,
+    /// Writes are being delayed (slowed down) but not stopped.
+    DELAYED,
 
-	/// Writes are stopped entirely.
-	STOPPED,
+    /// Writes are stopped entirely.
+    STOPPED,
 
-	/// No write stall in effect.
-	NORMAL;
+    /// No write stall in effect.
+    NORMAL;
 
-	static WriteStallCondition fromValue(int value) {
-		return switch (value) {
-			case 0 -> DELAYED;
-			case 1 -> STOPPED;
-			case 2 -> NORMAL;
-			default -> throw new IllegalArgumentException("Unknown write stall condition value: " + value);
-		};
-	}
+    static WriteStallCondition fromValue(int value) {
+        return switch (value) {
+            case 0 -> DELAYED;
+            case 1 -> STOPPED;
+            case 2 -> NORMAL;
+            default -> throw new IllegalArgumentException("Unknown write stall condition value: " + value);
+        };
+    }
 }

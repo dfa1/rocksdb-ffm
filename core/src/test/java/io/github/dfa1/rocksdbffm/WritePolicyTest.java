@@ -8,22 +8,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class WritePolicyTest {
 
-	@ParameterizedTest
-	@EnumSource(WritePolicy.class)
-	void fromValue_roundTrips(WritePolicy policy) {
-		// Given / When
-		var result = WritePolicy.fromValue(policy.getValue());
+    @ParameterizedTest
+    @EnumSource(WritePolicy.class)
+    void fromValue_roundTrips(WritePolicy policy) {
+        // Given / When
+        var result = WritePolicy.fromValue(policy.getValue());
 
-		// Then
-		assertThat(result).isEqualTo(policy);
-	}
+        // Then
+        assertThat(result).isEqualTo(policy);
+    }
 
-	@Test
-	void fromValue_unknownValue_fallsBackToWriteCommitted() {
-		// Given / When
-		var result = WritePolicy.fromValue(99);
+    @Test
+    void fromValue_unknownValue_fallsBackToWriteCommitted() {
+        // Given / When
+        var result = WritePolicy.fromValue(99);
 
-		// Then
-		assertThat(result).isEqualTo(WritePolicy.WRITE_COMMITTED);
-	}
+        // Then
+        assertThat(result).isEqualTo(WritePolicy.WRITE_COMMITTED);
+    }
 }

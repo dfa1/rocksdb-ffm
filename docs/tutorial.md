@@ -87,20 +87,20 @@ import io.github.dfa1.rocksdbffm.RocksDB;
 import java.nio.file.Path;
 
 public class App {
-	public static void main(String[] args) {
-		Path dbPath = Path.of("target/demo-db");
+    public static void main(String[] args) {
+        Path dbPath = Path.of("target/demo-db");
 
-		try (var opts = Options.newOptions().setCreateIfMissing(true);
-		     var db = RocksDB.openReadWrite(dbPath, opts)) {
-			db.put("user:1".getBytes(), "alice".getBytes());
+        try (var opts = Options.newOptions().setCreateIfMissing(true);
+             var db = RocksDB.openReadWrite(dbPath, opts)) {
+            db.put("user:1".getBytes(), "alice".getBytes());
 
-			byte[] value = db.get("user:1".getBytes());
-			System.out.println(new String(value));   // alice
+            byte[] value = db.get("user:1".getBytes());
+            System.out.println(new String(value));   // alice
 
-			db.delete("user:1".getBytes());
-			System.out.println(db.get("user:1".getBytes()));   // null
-		}
-	}
+            db.delete("user:1".getBytes());
+            System.out.println(db.get("user:1".getBytes()));   // null
+        }
+    }
 }
 ```
 
@@ -149,10 +149,10 @@ database). Everything else you tune goes on the same object, which is itself nat
 
 ```java
 try (var options = Options.newOptions()
-		.setCreateIfMissing(true)
-		.setCompression(CompressionType.ZSTD);
+        .setCreateIfMissing(true)
+        .setCompression(CompressionType.ZSTD);
      var db = RocksDB.openReadWrite(dbPath, options)) {
-	db.put("user:1".getBytes(), "alice".getBytes());
+    db.put("user:1".getBytes(), "alice".getBytes());
 }
 ```
 
@@ -164,13 +164,13 @@ Sizes are never raw `long`. A block cache of 64 MB is `MemorySize.ofMB(64)`, not
 ```java
 try (var cache = LRUCache.newLRUCache(MemorySize.ofMB(64));
      var tableConfig = BlockBasedTableOptions.newBlockBasedConfig()
-		     .setBlockCache(cache)
-		     .setFilterPolicy(FilterPolicy.newBloom(10)); // 10 bits per key
+             .setBlockCache(cache)
+             .setFilterPolicy(FilterPolicy.newBloom(10)); // 10 bits per key
      var options = Options.newOptions()
-		     .setCreateIfMissing(true)
-		     .setTableFormatConfig(tableConfig);
+             .setCreateIfMissing(true)
+             .setTableFormatConfig(tableConfig);
      var db = RocksDB.openReadWrite(dbPath, options)) {
-	// ...
+    // ...
 }
 ```
 
@@ -188,17 +188,17 @@ A `WriteBatch` collects operations and applies them in a single atomic write:
 try (var opts = Options.newOptions().setCreateIfMissing(true);
      var db = RocksDB.openReadWrite(dbPath, opts);
      var batch = WriteBatch.create()) {
-	batch.put("user:1".getBytes(), "alice".getBytes());
-	batch.put("user:2".getBytes(), "bob".getBytes());
-	batch.put("user:3".getBytes(), "carol".getBytes());
-	db.write(batch);           // all three, or none
+    batch.put("user:1".getBytes(), "alice".getBytes());
+    batch.put("user:2".getBytes(), "bob".getBytes());
+    batch.put("user:3".getBytes(), "carol".getBytes());
+    db.write(batch);           // all three, or none
 
-	try (var it = db.newIterator()) {
-		for (it.seekToFirst(); it.isValid(); it.next()) {
-			System.out.println(new String(it.key()) + " = " + new String(it.value()));
-		}
-		it.checkError();       // surfaces an iteration failure as RocksDBException
-	}
+    try (var it = db.newIterator()) {
+        for (it.seekToFirst(); it.isValid(); it.next()) {
+            System.out.println(new String(it.key()) + " = " + new String(it.value()));
+        }
+        it.checkError();       // surfaces an iteration failure as RocksDBException
+    }
 }
 ```
 
@@ -210,7 +210,7 @@ natural end of the keyspace *and* on an I/O error.
 
 ```java
 for (it.seekToFirst(); it.isValid(); it.next()) {
-	long keyLength = it.key(key -> key.byteSize());     // no copy — points into RocksDB's own memory
+    long keyLength = it.key(key -> key.byteSize());     // no copy — points into RocksDB's own memory
 }
 ```
 
@@ -228,7 +228,7 @@ recovered them from the write-ahead log on open. To force the memtable to disk e
 
 ```java
 try (var flushOptions = FlushOptions.newFlushOptions()) {
-	db.flush(flushOptions);
+    db.flush(flushOptions);
 }
 ```
 

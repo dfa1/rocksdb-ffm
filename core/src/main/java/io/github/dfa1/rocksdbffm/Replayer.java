@@ -28,139 +28,139 @@ import java.util.List;
 /// ```
 public final class Replayer extends NativeObjectChild {
 
-	/// `rocksdb_replayer_t* rocksdb_new_default_replayer(rocksdb_t* db, rocksdb_column_family_handle_t** column_families, size_t num_column_families, rocksdb_env_t* env, const rocksdb_envoptions_t* env_options, const char* trace_path, char** errptr);`
-	private static final MethodHandle MH_CREATE = NativeLibrary.downcall(
-		"rocksdb_new_default_replayer",
-		FunctionDescriptor.of(ValueLayout.ADDRESS,
-			ValueLayout.ADDRESS,   // db
-			ValueLayout.ADDRESS,   // column_families
-			NativeCalls.SIZE_T,    // num_column_families
-			ValueLayout.ADDRESS,   // env
-			ValueLayout.ADDRESS,   // env_options
-			ValueLayout.ADDRESS,   // trace_path
-			ValueLayout.ADDRESS) // errptr
-	);
-	/// `void rocksdb_replayer_prepare(rocksdb_replayer_t*, char** errptr);`
-	private static final MethodHandle MH_PREPARE = NativeLibrary.downcall(
-		"rocksdb_replayer_prepare", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
-	/// `uint64_t rocksdb_replayer_get_header_timestamp(const rocksdb_replayer_t*);`
-	private static final MethodHandle MH_GET_HEADER_TIMESTAMP = NativeLibrary.downcall(
-		"rocksdb_replayer_get_header_timestamp", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)
-	);
-	/// `void rocksdb_replayer_replay(rocksdb_replayer_t*, const rocksdb_replay_options_t*, char** errptr);`
-	private static final MethodHandle MH_REPLAY = NativeLibrary.downcall(
-		"rocksdb_replayer_replay", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
-	/// `void rocksdb_replayer_destroy(rocksdb_replayer_t*);`
-	private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
-		"rocksdb_replayer_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
-	);
+    /// `rocksdb_replayer_t* rocksdb_new_default_replayer(rocksdb_t* db, rocksdb_column_family_handle_t** column_families, size_t num_column_families, rocksdb_env_t* env, const rocksdb_envoptions_t* env_options, const char* trace_path, char** errptr);`
+    private static final MethodHandle MH_CREATE = NativeLibrary.downcall(
+        "rocksdb_new_default_replayer",
+        FunctionDescriptor.of(ValueLayout.ADDRESS,
+            ValueLayout.ADDRESS,   // db
+            ValueLayout.ADDRESS,   // column_families
+            NativeCalls.SIZE_T,    // num_column_families
+            ValueLayout.ADDRESS,   // env
+            ValueLayout.ADDRESS,   // env_options
+            ValueLayout.ADDRESS,   // trace_path
+            ValueLayout.ADDRESS) // errptr
+    );
+    /// `void rocksdb_replayer_prepare(rocksdb_replayer_t*, char** errptr);`
+    private static final MethodHandle MH_PREPARE = NativeLibrary.downcall(
+        "rocksdb_replayer_prepare", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
+    /// `uint64_t rocksdb_replayer_get_header_timestamp(const rocksdb_replayer_t*);`
+    private static final MethodHandle MH_GET_HEADER_TIMESTAMP = NativeLibrary.downcall(
+        "rocksdb_replayer_get_header_timestamp", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)
+    );
+    /// `void rocksdb_replayer_replay(rocksdb_replayer_t*, const rocksdb_replay_options_t*, char** errptr);`
+    private static final MethodHandle MH_REPLAY = NativeLibrary.downcall(
+        "rocksdb_replayer_replay", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
+    /// `void rocksdb_replayer_destroy(rocksdb_replayer_t*);`
+    private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
+        "rocksdb_replayer_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
+    );
 
-	/// The column families this replayer replays into. The native replayer keeps raw pointers to their handles, which
-	/// [NativeDB#removeColumnFamily(ColumnFamilyHandle)] frees when one is dropped.
-	private final List<ColumnFamilyHandle> columnFamilies;
+    /// The column families this replayer replays into. The native replayer keeps raw pointers to their handles, which
+    /// [NativeDB#removeColumnFamily(ColumnFamilyHandle)] frees when one is dropped.
+    private final List<ColumnFamilyHandle> columnFamilies;
 
-	private Replayer(NativeObjectParent owningDb, List<ColumnFamilyHandle> columnFamilies, MemorySegment ptr) {
-		super(ptr);
-		this.columnFamilies = columnFamilies;
-		// The database trace records are replayed into; the replayer keeps raw pointers to it.
-		childOf(owningDb);
-	}
+    private Replayer(NativeObjectParent owningDb, List<ColumnFamilyHandle> columnFamilies, MemorySegment ptr) {
+        super(ptr);
+        this.columnFamilies = columnFamilies;
+        // The database trace records are replayed into; the replayer keeps raw pointers to it.
+        childOf(owningDb);
+    }
 
-	/// Returns [#ptr()] for a call that replays into the column families, after checking that none was dropped.
-	///
-	/// @return the native replayer pointer
-	/// @throws IllegalStateException if this replayer is closed or one of its column families was dropped
-	private MemorySegment openPtr() {
-		MemorySegment ptr = ptr();
-		for (ColumnFamilyHandle cf : columnFamilies) {
-			cf.ptr();
-		}
-		return ptr;
-	}
+    /// Returns [#ptr()] for a call that replays into the column families, after checking that none was dropped.
+    ///
+    /// @return the native replayer pointer
+    /// @throws IllegalStateException if this replayer is closed or one of its column families was dropped
+    private MemorySegment openPtr() {
+        MemorySegment ptr = ptr();
+        for (ColumnFamilyHandle cf : columnFamilies) {
+            cf.ptr();
+        }
+        return ptr;
+    }
 
-	/// Opens `tracePath` for replay against `db`'s default column family, using the default
-	/// [Env] (`Env::Default()`) and default [EnvOptions] to open the trace file.
-	///
-	/// @param db        target database to replay operations against
-	/// @param tracePath trace file previously written by [RocksDBTracingOperations#startTrace]
-	/// @return a new [Replayer]; caller must close it
-	public static Replayer create(RocksDBWriteOperations db, Path tracePath) {
-		return create(db, tracePath, List.of(), Env.DEFAULTS, EnvOptions.DEFAULTS);
-	}
+    /// Opens `tracePath` for replay against `db`'s default column family, using the default
+    /// [Env] (`Env::Default()`) and default [EnvOptions] to open the trace file.
+    ///
+    /// @param db        target database to replay operations against
+    /// @param tracePath trace file previously written by [RocksDBTracingOperations#startTrace]
+    /// @return a new [Replayer]; caller must close it
+    public static Replayer create(RocksDBWriteOperations db, Path tracePath) {
+        return create(db, tracePath, List.of(), Env.DEFAULTS, EnvOptions.DEFAULTS);
+    }
 
-	/// [#create(RocksDBWriteOperations, Path)] against specific column families, with an
-	/// explicit [Env]/[EnvOptions] pair (e.g. [Env#memEnv()] in tests). The env/envOptions pair
-	/// remains owned by the caller -- RocksDB only reads it while opening the trace file. The
-	/// replayer does keep raw pointers to the `cfs` handles: dropping one of them makes
-	/// [#prepare()] and [#replay(ReplayOptions)] throw [IllegalStateException].
-	///
-	/// @param db         target database to replay operations against
-	/// @param tracePath  trace file previously written by [RocksDBTracingOperations#startTrace]
-	/// @param cfs        column families to replay against; empty means the default column
-	///                   family only
-	/// @param env        environment used to open the trace file
-	/// @param envOptions file-I/O tuning for reading the trace file
-	/// @return a new [Replayer]; caller must close it
-	public static Replayer create(RocksDBWriteOperations db, Path tracePath, List<ColumnFamilyHandle> cfs, Env env,
-			EnvOptions envOptions) {
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment err = NativeCalls.errHolder(arena);
-			MemorySegment cfArr = arena.allocate(ValueLayout.ADDRESS, cfs.size());
-			for (int i = 0; i < cfs.size(); i++) {
-				cfArr.setAtIndex(ValueLayout.ADDRESS, i, cfs.get(i).ptr());
-			}
-			MemorySegment pathSeg = arena.allocateFrom(tracePath.toString());
-			MemorySegment ptr = (MemorySegment) MH_CREATE.invokeExact(
-					db.dbPtr(), cfArr, (long) cfs.size(), env.ptr(), envOptions.ptr(), pathSeg, err);
-			NativeCalls.checkError(err);
-			return new Replayer((NativeObjectParent) db, List.copyOf(cfs), ptr);
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("Replayer.create failed", t);
-		}
-	}
+    /// [#create(RocksDBWriteOperations, Path)] against specific column families, with an
+    /// explicit [Env]/[EnvOptions] pair (e.g. [Env#memEnv()] in tests). The env/envOptions pair
+    /// remains owned by the caller -- RocksDB only reads it while opening the trace file. The
+    /// replayer does keep raw pointers to the `cfs` handles: dropping one of them makes
+    /// [#prepare()] and [#replay(ReplayOptions)] throw [IllegalStateException].
+    ///
+    /// @param db         target database to replay operations against
+    /// @param tracePath  trace file previously written by [RocksDBTracingOperations#startTrace]
+    /// @param cfs        column families to replay against; empty means the default column
+    ///                   family only
+    /// @param env        environment used to open the trace file
+    /// @param envOptions file-I/O tuning for reading the trace file
+    /// @return a new [Replayer]; caller must close it
+    public static Replayer create(RocksDBWriteOperations db, Path tracePath, List<ColumnFamilyHandle> cfs, Env env,
+            EnvOptions envOptions) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment err = NativeCalls.errHolder(arena);
+            MemorySegment cfArr = arena.allocate(ValueLayout.ADDRESS, cfs.size());
+            for (int i = 0; i < cfs.size(); i++) {
+                cfArr.setAtIndex(ValueLayout.ADDRESS, i, cfs.get(i).ptr());
+            }
+            MemorySegment pathSeg = arena.allocateFrom(tracePath.toString());
+            MemorySegment ptr = (MemorySegment) MH_CREATE.invokeExact(
+                    db.dbPtr(), cfArr, (long) cfs.size(), env.ptr(), envOptions.ptr(), pathSeg, err);
+            NativeCalls.checkError(err);
+            return new Replayer((NativeObjectParent) db, List.copyOf(cfs), ptr);
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("Replayer.create failed", t);
+        }
+    }
 
-	/// Reads and validates the trace file's header. Must be called once, before the first
-	/// [#replay(ReplayOptions)].
-	///
-	/// @throws IllegalStateException if this replayer is closed or one of its column families was dropped
-	public void prepare() {
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment err = NativeCalls.errHolder(arena);
-			MH_PREPARE.invokeExact(openPtr(), err);
-			NativeCalls.checkError(err);
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("prepare failed", t);
-		}
-	}
+    /// Reads and validates the trace file's header. Must be called once, before the first
+    /// [#replay(ReplayOptions)].
+    ///
+    /// @throws IllegalStateException if this replayer is closed or one of its column families was dropped
+    public void prepare() {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment err = NativeCalls.errHolder(arena);
+            MH_PREPARE.invokeExact(openPtr(), err);
+            NativeCalls.checkError(err);
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("prepare failed", t);
+        }
+    }
 
-	/// Returns the timestamp recorded in the trace file's header -- when the original
-	/// [RocksDBTracingOperations#startTrace] capture began.
-	///
-	/// @return capture start time
-	public Instant getHeaderTimestamp() {
-		long micros = NativeFields.getLong(MH_GET_HEADER_TIMESTAMP, ptr());
-		return Instant.EPOCH.plus(micros, ChronoUnit.MICROS);
-	}
+    /// Returns the timestamp recorded in the trace file's header -- when the original
+    /// [RocksDBTracingOperations#startTrace] capture began.
+    ///
+    /// @return capture start time
+    public Instant getHeaderTimestamp() {
+        long micros = NativeFields.getLong(MH_GET_HEADER_TIMESTAMP, ptr());
+        return Instant.EPOCH.plus(micros, ChronoUnit.MICROS);
+    }
 
-	/// Reissues every operation recorded in the trace file against the target database,
-	/// according to `options`. Blocks until replay completes.
-	///
-	/// @param options concurrency and timing controls for playback
-	/// @throws IllegalStateException if this replayer is closed or one of its column families was dropped
-	public void replay(ReplayOptions options) {
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment err = NativeCalls.errHolder(arena);
-			MH_REPLAY.invokeExact(openPtr(), options.ptr(), err);
-			NativeCalls.checkError(err);
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("replay failed", t);
-		}
-	}
+    /// Reissues every operation recorded in the trace file against the target database,
+    /// according to `options`. Blocks until replay completes.
+    ///
+    /// @param options concurrency and timing controls for playback
+    /// @throws IllegalStateException if this replayer is closed or one of its column families was dropped
+    public void replay(ReplayOptions options) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment err = NativeCalls.errHolder(arena);
+            MH_REPLAY.invokeExact(openPtr(), options.ptr(), err);
+            NativeCalls.checkError(err);
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("replay failed", t);
+        }
+    }
 
-	@Override
-	protected void tryClose(MemorySegment ptr) throws Throwable {
-		MH_DESTROY.invokeExact(ptr);
-	}
+    @Override
+    protected void tryClose(MemorySegment ptr) throws Throwable {
+        MH_DESTROY.invokeExact(ptr);
+    }
 }

@@ -20,35 +20,35 @@ import java.lang.foreign.MemorySegment;
 /// same way every other native call on this object already does.
 abstract class NativeDBWithBaseDB extends NativeDB {
 
-	private final MemorySegment baseDb;
+    private final MemorySegment baseDb;
 
-	protected NativeDBWithBaseDB(MemorySegment ptr, MemorySegment baseDb) {
-		super(ptr);
-		this.baseDb = baseDb;
-	}
+    protected NativeDBWithBaseDB(MemorySegment ptr, MemorySegment baseDb) {
+        super(ptr);
+        this.baseDb = baseDb;
+    }
 
-	/// Returns the base `rocksdb_t*` pointer, after checking (via [#ptr()]) that this object
-	/// has not been closed. The guarded implementation lives here once, not duplicated per subclass.
-	///
-	/// @return the base DB pointer
-	/// @throws IllegalStateException if this object has been closed
-	@Override
-	public final MemorySegment dbPtr() {
-		ptr();
-		return baseDb;
-	}
+    /// Returns the base `rocksdb_t*` pointer, after checking (via [#ptr()]) that this object
+    /// has not been closed. The guarded implementation lives here once, not duplicated per subclass.
+    ///
+    /// @return the base DB pointer
+    /// @throws IllegalStateException if this object has been closed
+    @Override
+    public final MemorySegment dbPtr() {
+        ptr();
+        return baseDb;
+    }
 
-	@Override
-	protected final void tryClose(MemorySegment ptr) throws Throwable {
-		awaitInFlightCalls();
-		tryClose(ptr, baseDb);
-	}
+    @Override
+    protected final void tryClose(MemorySegment ptr) throws Throwable {
+        awaitInFlightCalls();
+        tryClose(ptr, baseDb);
+    }
 
-	/// [NativeObject#tryClose(MemorySegment)] with the base DB pointer handed in: starts with `releaseChildren()`,
-	/// then frees the base DB wrapper and the primary pointer.
-	///
-	/// @param ptr    the non-NULL primary native pointer to release
-	/// @param baseDb the base DB wrapper to free
-	/// @throws Throwable if a native destroy call fails
-	protected abstract void tryClose(MemorySegment ptr, MemorySegment baseDb) throws Throwable;
+    /// [NativeObject#tryClose(MemorySegment)] with the base DB pointer handed in: starts with `releaseChildren()`,
+    /// then frees the base DB wrapper and the primary pointer.
+    ///
+    /// @param ptr    the non-NULL primary native pointer to release
+    /// @param baseDb the base DB wrapper to free
+    /// @throws Throwable if a native destroy call fails
+    protected abstract void tryClose(MemorySegment ptr, MemorySegment baseDb) throws Throwable;
 }

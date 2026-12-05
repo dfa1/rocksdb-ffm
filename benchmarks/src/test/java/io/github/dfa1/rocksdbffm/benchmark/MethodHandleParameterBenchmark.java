@@ -65,238 +65,238 @@ import java.util.concurrent.TimeUnit;
 @Fork(value = 1, jvmArgsPrepend = {"--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"})
 public class MethodHandleParameterBenchmark {
 
-	private static final FunctionDescriptor DESC = FunctionDescriptor.of(ValueLayout.JAVA_INT,
-			ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG);
+    private static final FunctionDescriptor DESC = FunctionDescriptor.of(ValueLayout.JAVA_INT,
+            ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG);
 
-	private static MethodHandle bind() {
-		return Linker.nativeLinker().downcallHandle(
-				Linker.nativeLinker().defaultLookup().find("memcmp").orElseThrow(
-						() -> new UnsatisfiedLinkError("Symbol not found: memcmp")),
-				DESC);
-	}
+    private static MethodHandle bind() {
+        return Linker.nativeLinker().downcallHandle(
+                Linker.nativeLinker().defaultLookup().find("memcmp").orElseThrow(
+                        () -> new UnsatisfiedLinkError("Symbol not found: memcmp")),
+                DESC);
+    }
 
-	// Independently-bound handles, all targeting the same native symbol: object identity is the
-	// only thing that varies from one to the next, not native-side cost.
-	private static final MethodHandle H1 = bind();
-	private static final MethodHandle H2 = bind();
-	private static final MethodHandle H3 = bind();
-	private static final MethodHandle H4 = bind();
-	private static final MethodHandle H5 = bind();
-	private static final MethodHandle H6 = bind();
-	private static final MethodHandle H7 = bind();
-	private static final MethodHandle H8 = bind();
+    // Independently-bound handles, all targeting the same native symbol: object identity is the
+    // only thing that varies from one to the next, not native-side cost.
+    private static final MethodHandle H1 = bind();
+    private static final MethodHandle H2 = bind();
+    private static final MethodHandle H3 = bind();
+    private static final MethodHandle H4 = bind();
+    private static final MethodHandle H5 = bind();
+    private static final MethodHandle H6 = bind();
+    private static final MethodHandle H7 = bind();
+    private static final MethodHandle H8 = bind();
 
-	/// The rule this benchmark exists to check: `static final`, read directly at the call site.
-	private static final MethodHandle MH_DIRECT = bind();
+    /// The rule this benchmark exists to check: `static final`, read directly at the call site.
+    private static final MethodHandle MH_DIRECT = bind();
 
-	private static final Arena ARENA = Arena.ofAuto();
-	private static final MemorySegment A = ARENA.allocateFrom("benchmark-a");
-	private static final MemorySegment B = ARENA.allocateFrom("benchmark-b");
-	private static final long LEN = 11;
+    private static final Arena ARENA = Arena.ofAuto();
+    private static final MemorySegment A = ARENA.allocateFrom("benchmark-a");
+    private static final MemorySegment B = ARENA.allocateFrom("benchmark-b");
+    private static final long LEN = 11;
 
-	private int rotation;
+    private int rotation;
 
-	/// Shared helper a genericized `RocksDB.putBytes`-style method would need: the target is a
-	/// parameter, not a field, so `invokeExact` sees whatever the caller passed in.
-	private static int invokeViaParameter(MethodHandle mh, MemorySegment a, MemorySegment b, long len) {
-		try {
-			return (int) mh.invokeExact(a, b, len);
-		} catch (Throwable t) {
-			throw new AssertionError(t);
-		}
-	}
+    /// Shared helper a genericized `RocksDB.putBytes`-style method would need: the target is a
+    /// parameter, not a field, so `invokeExact` sees whatever the caller passed in.
+    private static int invokeViaParameter(MethodHandle mh, MemorySegment a, MemorySegment b, long len) {
+        try {
+            return (int) mh.invokeExact(a, b, len);
+        } catch (Throwable t) {
+            throw new AssertionError(t);
+        }
+    }
 
-	// ---- baseline ---------------------------------------------------------------------
+    // ---- baseline ---------------------------------------------------------------------
 
-	@Benchmark
-	public int direct() {
-		try {
-			return (int) MH_DIRECT.invokeExact(A, B, LEN);
-		} catch (Throwable t) {
-			throw new AssertionError(t);
-		}
-	}
+    @Benchmark
+    public int direct() {
+        try {
+            return (int) MH_DIRECT.invokeExact(A, B, LEN);
+        } catch (Throwable t) {
+            throw new AssertionError(t);
+        }
+    }
 
-	// ---- swept: 1 through 8 distinct handle identities at one shared call site ---------
+    // ---- swept: 1 through 8 distinct handle identities at one shared call site ---------
 
-	@Benchmark
-	public int degree1() {
-		MethodHandle mh = switch (rotation++ % 1) {
-			default -> H1;
-		};
-		return invokeViaParameter(mh, A, B, LEN);
-	}
+    @Benchmark
+    public int degree1() {
+        MethodHandle mh = switch (rotation++ % 1) {
+            default -> H1;
+        };
+        return invokeViaParameter(mh, A, B, LEN);
+    }
 
-	@Benchmark
-	public int degree2() {
-		MethodHandle mh = switch (rotation++ % 2) {
-			case 0 -> H1;
-			default -> H2;
-		};
-		return invokeViaParameter(mh, A, B, LEN);
-	}
+    @Benchmark
+    public int degree2() {
+        MethodHandle mh = switch (rotation++ % 2) {
+            case 0 -> H1;
+            default -> H2;
+        };
+        return invokeViaParameter(mh, A, B, LEN);
+    }
 
-	@Benchmark
-	public int degree3() {
-		MethodHandle mh = switch (rotation++ % 3) {
-			case 0 -> H1;
-			case 1 -> H2;
-			default -> H3;
-		};
-		return invokeViaParameter(mh, A, B, LEN);
-	}
+    @Benchmark
+    public int degree3() {
+        MethodHandle mh = switch (rotation++ % 3) {
+            case 0 -> H1;
+            case 1 -> H2;
+            default -> H3;
+        };
+        return invokeViaParameter(mh, A, B, LEN);
+    }
 
-	@Benchmark
-	public int degree4() {
-		MethodHandle mh = switch (rotation++ % 4) {
-			case 0 -> H1;
-			case 1 -> H2;
-			case 2 -> H3;
-			default -> H4;
-		};
-		return invokeViaParameter(mh, A, B, LEN);
-	}
+    @Benchmark
+    public int degree4() {
+        MethodHandle mh = switch (rotation++ % 4) {
+            case 0 -> H1;
+            case 1 -> H2;
+            case 2 -> H3;
+            default -> H4;
+        };
+        return invokeViaParameter(mh, A, B, LEN);
+    }
 
-	@Benchmark
-	public int degree5() {
-		MethodHandle mh = switch (rotation++ % 5) {
-			case 0 -> H1;
-			case 1 -> H2;
-			case 2 -> H3;
-			case 3 -> H4;
-			default -> H5;
-		};
-		return invokeViaParameter(mh, A, B, LEN);
-	}
+    @Benchmark
+    public int degree5() {
+        MethodHandle mh = switch (rotation++ % 5) {
+            case 0 -> H1;
+            case 1 -> H2;
+            case 2 -> H3;
+            case 3 -> H4;
+            default -> H5;
+        };
+        return invokeViaParameter(mh, A, B, LEN);
+    }
 
-	@Benchmark
-	public int degree6() {
-		MethodHandle mh = switch (rotation++ % 6) {
-			case 0 -> H1;
-			case 1 -> H2;
-			case 2 -> H3;
-			case 3 -> H4;
-			case 4 -> H5;
-			default -> H6;
-		};
-		return invokeViaParameter(mh, A, B, LEN);
-	}
+    @Benchmark
+    public int degree6() {
+        MethodHandle mh = switch (rotation++ % 6) {
+            case 0 -> H1;
+            case 1 -> H2;
+            case 2 -> H3;
+            case 3 -> H4;
+            case 4 -> H5;
+            default -> H6;
+        };
+        return invokeViaParameter(mh, A, B, LEN);
+    }
 
-	@Benchmark
-	public int degree7() {
-		MethodHandle mh = switch (rotation++ % 7) {
-			case 0 -> H1;
-			case 1 -> H2;
-			case 2 -> H3;
-			case 3 -> H4;
-			case 4 -> H5;
-			case 5 -> H6;
-			default -> H7;
-		};
-		return invokeViaParameter(mh, A, B, LEN);
-	}
+    @Benchmark
+    public int degree7() {
+        MethodHandle mh = switch (rotation++ % 7) {
+            case 0 -> H1;
+            case 1 -> H2;
+            case 2 -> H3;
+            case 3 -> H4;
+            case 4 -> H5;
+            case 5 -> H6;
+            default -> H7;
+        };
+        return invokeViaParameter(mh, A, B, LEN);
+    }
 
-	@Benchmark
-	public int degree8() {
-		MethodHandle mh = switch (rotation++ % 8) {
-			case 0 -> H1;
-			case 1 -> H2;
-			case 2 -> H3;
-			case 3 -> H4;
-			case 4 -> H5;
-			case 5 -> H6;
-			case 6 -> H7;
-			default -> H8;
-		};
-		return invokeViaParameter(mh, A, B, LEN);
-	}
+    @Benchmark
+    public int degree8() {
+        MethodHandle mh = switch (rotation++ % 8) {
+            case 0 -> H1;
+            case 1 -> H2;
+            case 2 -> H3;
+            case 3 -> H4;
+            case 4 -> H5;
+            case 5 -> H6;
+            case 6 -> H7;
+            default -> H8;
+        };
+        return invokeViaParameter(mh, A, B, LEN);
+    }
 
-	// ---- N callers of the shared helper, each passing its own constant handle ------------
+    // ---- N callers of the shared helper, each passing its own constant handle ------------
 
-	@Benchmark
-	public int callers2() {
-		return switch (rotation++ % 2) {
-			case 0 -> invokeViaParameter(H1, A, B, LEN);
-			default -> invokeViaParameter(H2, A, B, LEN);
-		};
-	}
+    @Benchmark
+    public int callers2() {
+        return switch (rotation++ % 2) {
+            case 0 -> invokeViaParameter(H1, A, B, LEN);
+            default -> invokeViaParameter(H2, A, B, LEN);
+        };
+    }
 
-	@Benchmark
-	public int callers3() {
-		return switch (rotation++ % 3) {
-			case 0 -> invokeViaParameter(H1, A, B, LEN);
-			case 1 -> invokeViaParameter(H2, A, B, LEN);
-			default -> invokeViaParameter(H3, A, B, LEN);
-		};
-	}
+    @Benchmark
+    public int callers3() {
+        return switch (rotation++ % 3) {
+            case 0 -> invokeViaParameter(H1, A, B, LEN);
+            case 1 -> invokeViaParameter(H2, A, B, LEN);
+            default -> invokeViaParameter(H3, A, B, LEN);
+        };
+    }
 
-	@Benchmark
-	public int callers8() {
-		return switch (rotation++ % 8) {
-			case 0 -> invokeViaParameter(H1, A, B, LEN);
-			case 1 -> invokeViaParameter(H2, A, B, LEN);
-			case 2 -> invokeViaParameter(H3, A, B, LEN);
-			case 3 -> invokeViaParameter(H4, A, B, LEN);
-			case 4 -> invokeViaParameter(H5, A, B, LEN);
-			case 5 -> invokeViaParameter(H6, A, B, LEN);
-			case 6 -> invokeViaParameter(H7, A, B, LEN);
-			default -> invokeViaParameter(H8, A, B, LEN);
-		};
-	}
+    @Benchmark
+    public int callers8() {
+        return switch (rotation++ % 8) {
+            case 0 -> invokeViaParameter(H1, A, B, LEN);
+            case 1 -> invokeViaParameter(H2, A, B, LEN);
+            case 2 -> invokeViaParameter(H3, A, B, LEN);
+            case 3 -> invokeViaParameter(H4, A, B, LEN);
+            case 4 -> invokeViaParameter(H5, A, B, LEN);
+            case 5 -> invokeViaParameter(H6, A, B, LEN);
+            case 6 -> invokeViaParameter(H7, A, B, LEN);
+            default -> invokeViaParameter(H8, A, B, LEN);
+        };
+    }
 
-	// ---- control: the same switch, each case its own static final invokeExact ------------
+    // ---- control: the same switch, each case its own static final invokeExact ------------
 
-	@Benchmark
-	public int control2() {
-		try {
-			return switch (rotation++ % 2) {
-				case 0 -> (int) H1.invokeExact(A, B, LEN);
-				default -> (int) H2.invokeExact(A, B, LEN);
-			};
-		} catch (Throwable t) {
-			throw new AssertionError(t);
-		}
-	}
+    @Benchmark
+    public int control2() {
+        try {
+            return switch (rotation++ % 2) {
+                case 0 -> (int) H1.invokeExact(A, B, LEN);
+                default -> (int) H2.invokeExact(A, B, LEN);
+            };
+        } catch (Throwable t) {
+            throw new AssertionError(t);
+        }
+    }
 
-	@Benchmark
-	public int control3() {
-		try {
-			return switch (rotation++ % 3) {
-				case 0 -> (int) H1.invokeExact(A, B, LEN);
-				case 1 -> (int) H2.invokeExact(A, B, LEN);
-				default -> (int) H3.invokeExact(A, B, LEN);
-			};
-		} catch (Throwable t) {
-			throw new AssertionError(t);
-		}
-	}
+    @Benchmark
+    public int control3() {
+        try {
+            return switch (rotation++ % 3) {
+                case 0 -> (int) H1.invokeExact(A, B, LEN);
+                case 1 -> (int) H2.invokeExact(A, B, LEN);
+                default -> (int) H3.invokeExact(A, B, LEN);
+            };
+        } catch (Throwable t) {
+            throw new AssertionError(t);
+        }
+    }
 
-	@Benchmark
-	public int control8() {
-		try {
-			return switch (rotation++ % 8) {
-				case 0 -> (int) H1.invokeExact(A, B, LEN);
-				case 1 -> (int) H2.invokeExact(A, B, LEN);
-				case 2 -> (int) H3.invokeExact(A, B, LEN);
-				case 3 -> (int) H4.invokeExact(A, B, LEN);
-				case 4 -> (int) H5.invokeExact(A, B, LEN);
-				case 5 -> (int) H6.invokeExact(A, B, LEN);
-				case 6 -> (int) H7.invokeExact(A, B, LEN);
-				default -> (int) H8.invokeExact(A, B, LEN);
-			};
-		} catch (Throwable t) {
-			throw new AssertionError(t);
-		}
-	}
+    @Benchmark
+    public int control8() {
+        try {
+            return switch (rotation++ % 8) {
+                case 0 -> (int) H1.invokeExact(A, B, LEN);
+                case 1 -> (int) H2.invokeExact(A, B, LEN);
+                case 2 -> (int) H3.invokeExact(A, B, LEN);
+                case 3 -> (int) H4.invokeExact(A, B, LEN);
+                case 4 -> (int) H5.invokeExact(A, B, LEN);
+                case 5 -> (int) H6.invokeExact(A, B, LEN);
+                case 6 -> (int) H7.invokeExact(A, B, LEN);
+                default -> (int) H8.invokeExact(A, B, LEN);
+            };
+        } catch (Throwable t) {
+            throw new AssertionError(t);
+        }
+    }
 
-	/// `-Djmh.forks=<n>` overrides the `@Fork` count above.
-	static void main() throws Exception {
-		OptionsBuilder builder = new OptionsBuilder();
-		builder.include(MethodHandleParameterBenchmark.class.getSimpleName());
-		String forks = System.getProperty("jmh.forks");
-		if (forks != null) {
-			builder.forks(Integer.parseInt(forks));
-		}
-		new org.openjdk.jmh.runner.Runner(builder.build()).run();
-	}
+    /// `-Djmh.forks=<n>` overrides the `@Fork` count above.
+    static void main() throws Exception {
+        OptionsBuilder builder = new OptionsBuilder();
+        builder.include(MethodHandleParameterBenchmark.class.getSimpleName());
+        String forks = System.getProperty("jmh.forks");
+        if (forks != null) {
+            builder.forks(Integer.parseInt(forks));
+        }
+        new org.openjdk.jmh.runner.Runner(builder.build()).run();
+    }
 }

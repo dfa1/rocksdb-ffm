@@ -23,189 +23,189 @@ package io.github.dfa1.rocksdbffm;
 /// ```
 public final class PlainTableOptions {
 
-	/// How PlainTable encodes keys when writing a new SST file, per `c.h`'s `char encoding_type`
-	/// parameter (backed by C++'s `EncodingType`).
-	public enum EncodingType {
-		/// Always writes full keys, without any special encoding.
-		PLAIN(0),
-		/// Shares a common prefix across consecutive rows instead of repeating it, using
-		/// [Options#setPrefixExtractor] to determine the prefix. The prefix extractor's name is
-		/// stored in the file and bitwise-compared against the one configured when reopening.
-		PREFIX(1);
+    /// How PlainTable encodes keys when writing a new SST file, per `c.h`'s `char encoding_type`
+    /// parameter (backed by C++'s `EncodingType`).
+    public enum EncodingType {
+        /// Always writes full keys, without any special encoding.
+        PLAIN(0),
+        /// Shares a common prefix across consecutive rows instead of repeating it, using
+        /// [Options#setPrefixExtractor] to determine the prefix. The prefix extractor's name is
+        /// stored in the file and bitwise-compared against the one configured when reopening.
+        PREFIX(1);
 
-		private final int value;
+        private final int value;
 
-		EncodingType(int value) {
-			this.value = value;
-		}
+        EncodingType(int value) {
+            this.value = value;
+        }
 
-		int getValue() {
-			return value;
-		}
-	}
+        int getValue() {
+            return value;
+        }
+    }
 
-	/// Sentinel for [#setUserKeyLength]: keys have variable length (the default).
-	public static final int VARIABLE_LENGTH = 0;
+    /// Sentinel for [#setUserKeyLength]: keys have variable length (the default).
+    public static final int VARIABLE_LENGTH = 0;
 
-	private int userKeyLength;
-	private int bloomBitsPerKey;
-	private double hashTableRatio;
-	private long indexSparseness;
-	private long hugePageTlbSize;
-	private EncodingType encodingType;
-	private boolean fullScanMode;
-	private boolean storeIndexInFile;
+    private int userKeyLength;
+    private int bloomBitsPerKey;
+    private double hashTableRatio;
+    private long indexSparseness;
+    private long hugePageTlbSize;
+    private EncodingType encodingType;
+    private boolean fullScanMode;
+    private boolean storeIndexInFile;
 
-	private PlainTableOptions() {
-		this.userKeyLength = VARIABLE_LENGTH;
-		this.bloomBitsPerKey = 10;
-		this.hashTableRatio = 0.75;
-		this.indexSparseness = 16;
-		this.hugePageTlbSize = 0;
-		this.encodingType = EncodingType.PLAIN;
-		this.fullScanMode = false;
-		this.storeIndexInFile = false;
-	}
+    private PlainTableOptions() {
+        this.userKeyLength = VARIABLE_LENGTH;
+        this.bloomBitsPerKey = 10;
+        this.hashTableRatio = 0.75;
+        this.indexSparseness = 16;
+        this.hugePageTlbSize = 0;
+        this.encodingType = EncodingType.PLAIN;
+        this.fullScanMode = false;
+        this.storeIndexInFile = false;
+    }
 
-	/// Creates [PlainTableOptions] with RocksDB defaults.
-	///
-	/// @return a new instance with default values
-	public static PlainTableOptions newPlainTableOptions() {
-		return new PlainTableOptions();
-	}
+    /// Creates [PlainTableOptions] with RocksDB defaults.
+    ///
+    /// @return a new instance with default values
+    public static PlainTableOptions newPlainTableOptions() {
+        return new PlainTableOptions();
+    }
 
-	/// Fixed key length PlainTable optimizes for, or [#VARIABLE_LENGTH] if keys vary in size.
-	/// Default: [#VARIABLE_LENGTH].
-	///
-	/// @param userKeyLength fixed key length, or [#VARIABLE_LENGTH]
-	/// @return `this` for chaining
-	public PlainTableOptions setUserKeyLength(int userKeyLength) {
-		this.userKeyLength = userKeyLength;
-		return this;
-	}
+    /// Fixed key length PlainTable optimizes for, or [#VARIABLE_LENGTH] if keys vary in size.
+    /// Default: [#VARIABLE_LENGTH].
+    ///
+    /// @param userKeyLength fixed key length, or [#VARIABLE_LENGTH]
+    /// @return `this` for chaining
+    public PlainTableOptions setUserKeyLength(int userKeyLength) {
+        this.userKeyLength = userKeyLength;
+        return this;
+    }
 
-	/// Returns the configured fixed key length.
-	///
-	/// @return current fixed key length, or [#VARIABLE_LENGTH]
-	public int getUserKeyLength() {
-		return userKeyLength;
-	}
+    /// Returns the configured fixed key length.
+    ///
+    /// @return current fixed key length, or [#VARIABLE_LENGTH]
+    public int getUserKeyLength() {
+        return userKeyLength;
+    }
 
-	/// Number of bits used for the bloom filter per prefix. `0` disables the filter.
-	/// Default: 10.
-	///
-	/// @param bloomBitsPerKey bloom filter bits per prefix, or `0` to disable
-	/// @return `this` for chaining
-	public PlainTableOptions setBloomBitsPerKey(int bloomBitsPerKey) {
-		this.bloomBitsPerKey = bloomBitsPerKey;
-		return this;
-	}
+    /// Number of bits used for the bloom filter per prefix. `0` disables the filter.
+    /// Default: 10.
+    ///
+    /// @param bloomBitsPerKey bloom filter bits per prefix, or `0` to disable
+    /// @return `this` for chaining
+    public PlainTableOptions setBloomBitsPerKey(int bloomBitsPerKey) {
+        this.bloomBitsPerKey = bloomBitsPerKey;
+        return this;
+    }
 
-	/// Returns the configured bloom filter bits per prefix.
-	///
-	/// @return current bloom filter bits per prefix
-	public int getBloomBitsPerKey() {
-		return bloomBitsPerKey;
-	}
+    /// Returns the configured bloom filter bits per prefix.
+    ///
+    /// @return current bloom filter bits per prefix
+    public int getBloomBitsPerKey() {
+        return bloomBitsPerKey;
+    }
 
-	/// Desired utilization of the hash table used for prefix hashing, expressed as
-	/// `number of prefixes / number of buckets`. Default: 0.75.
-	///
-	/// @param hashTableRatio desired hash table utilization ratio
-	/// @return `this` for chaining
-	public PlainTableOptions setHashTableRatio(double hashTableRatio) {
-		this.hashTableRatio = hashTableRatio;
-		return this;
-	}
+    /// Desired utilization of the hash table used for prefix hashing, expressed as
+    /// `number of prefixes / number of buckets`. Default: 0.75.
+    ///
+    /// @param hashTableRatio desired hash table utilization ratio
+    /// @return `this` for chaining
+    public PlainTableOptions setHashTableRatio(double hashTableRatio) {
+        this.hashTableRatio = hashTableRatio;
+        return this;
+    }
 
-	/// Returns the configured hash table utilization ratio.
-	///
-	/// @return current hash table utilization ratio
-	public double getHashTableRatio() {
-		return hashTableRatio;
-	}
+    /// Returns the configured hash table utilization ratio.
+    ///
+    /// @return current hash table utilization ratio
+    public double getHashTableRatio() {
+        return hashTableRatio;
+    }
 
-	/// Number of keys per hash bucket between binary-search index records. Default: 16.
-	///
-	/// @param indexSparseness keys per hash bucket between index records
-	/// @return `this` for chaining
-	public PlainTableOptions setIndexSparseness(long indexSparseness) {
-		this.indexSparseness = indexSparseness;
-		return this;
-	}
+    /// Number of keys per hash bucket between binary-search index records. Default: 16.
+    ///
+    /// @param indexSparseness keys per hash bucket between index records
+    /// @return `this` for chaining
+    public PlainTableOptions setIndexSparseness(long indexSparseness) {
+        this.indexSparseness = indexSparseness;
+        return this;
+    }
 
-	/// Returns the configured index sparseness.
-	///
-	/// @return current keys-per-index-record value
-	public long getIndexSparseness() {
-		return indexSparseness;
-	}
+    /// Returns the configured index sparseness.
+    ///
+    /// @return current keys-per-index-record value
+    public long getIndexSparseness() {
+        return indexSparseness;
+    }
 
-	/// Size of the huge-page TLB to allocate hash indexes and bloom filters from. `0`
-	/// allocates from regular `malloc` instead. Requires the OS to have huge pages reserved
-	/// (e.g. `sysctl -w vm.nr_hugepages=20` on Linux). Default: 0 (disabled).
-	///
-	/// @param hugePageTlbSize huge-page TLB byte size, or `0` to disable
-	/// @return `this` for chaining
-	public PlainTableOptions setHugePageTlbSize(long hugePageTlbSize) {
-		this.hugePageTlbSize = hugePageTlbSize;
-		return this;
-	}
+    /// Size of the huge-page TLB to allocate hash indexes and bloom filters from. `0`
+    /// allocates from regular `malloc` instead. Requires the OS to have huge pages reserved
+    /// (e.g. `sysctl -w vm.nr_hugepages=20` on Linux). Default: 0 (disabled).
+    ///
+    /// @param hugePageTlbSize huge-page TLB byte size, or `0` to disable
+    /// @return `this` for chaining
+    public PlainTableOptions setHugePageTlbSize(long hugePageTlbSize) {
+        this.hugePageTlbSize = hugePageTlbSize;
+        return this;
+    }
 
-	/// Returns the configured huge-page TLB size.
-	///
-	/// @return current huge-page TLB byte size, or `0` if disabled
-	public long getHugePageTlbSize() {
-		return hugePageTlbSize;
-	}
+    /// Returns the configured huge-page TLB size.
+    ///
+    /// @return current huge-page TLB byte size, or `0` if disabled
+    public long getHugePageTlbSize() {
+        return hugePageTlbSize;
+    }
 
-	/// How keys are encoded when writing a new SST file. Default: [EncodingType#PLAIN].
-	///
-	/// @param encodingType the key encoding strategy to use
-	/// @return `this` for chaining
-	public PlainTableOptions setEncodingType(EncodingType encodingType) {
-		this.encodingType = encodingType;
-		return this;
-	}
+    /// How keys are encoded when writing a new SST file. Default: [EncodingType#PLAIN].
+    ///
+    /// @param encodingType the key encoding strategy to use
+    /// @return `this` for chaining
+    public PlainTableOptions setEncodingType(EncodingType encodingType) {
+        this.encodingType = encodingType;
+        return this;
+    }
 
-	/// Returns the configured key encoding strategy.
-	///
-	/// @return current key encoding strategy
-	public EncodingType getEncodingType() {
-		return encodingType;
-	}
+    /// Returns the configured key encoding strategy.
+    ///
+    /// @return current key encoding strategy
+    public EncodingType getEncodingType() {
+        return encodingType;
+    }
 
-	/// If `true`, reads scan the whole file record by record instead of using the index.
-	/// Default: `false`.
-	///
-	/// @param fullScanMode `true` to read without using the index
-	/// @return `this` for chaining
-	public PlainTableOptions setFullScanMode(boolean fullScanMode) {
-		this.fullScanMode = fullScanMode;
-		return this;
-	}
+    /// If `true`, reads scan the whole file record by record instead of using the index.
+    /// Default: `false`.
+    ///
+    /// @param fullScanMode `true` to read without using the index
+    /// @return `this` for chaining
+    public PlainTableOptions setFullScanMode(boolean fullScanMode) {
+        this.fullScanMode = fullScanMode;
+        return this;
+    }
 
-	/// Returns whether full-scan mode is enabled.
-	///
-	/// @return `true` if reads scan the whole file without using the index
-	public boolean isFullScanMode() {
-		return fullScanMode;
-	}
+    /// Returns whether full-scan mode is enabled.
+    ///
+    /// @return `true` if reads scan the whole file without using the index
+    public boolean isFullScanMode() {
+        return fullScanMode;
+    }
 
-	/// If `true`, computes the hash index and bloom filter during file building and stores
-	/// them in the file, so reads can map them in instead of recomputing. Default: `false`.
-	///
-	/// @param storeIndexInFile `true` to store the computed index/filter in the file
-	/// @return `this` for chaining
-	public PlainTableOptions setStoreIndexInFile(boolean storeIndexInFile) {
-		this.storeIndexInFile = storeIndexInFile;
-		return this;
-	}
+    /// If `true`, computes the hash index and bloom filter during file building and stores
+    /// them in the file, so reads can map them in instead of recomputing. Default: `false`.
+    ///
+    /// @param storeIndexInFile `true` to store the computed index/filter in the file
+    /// @return `this` for chaining
+    public PlainTableOptions setStoreIndexInFile(boolean storeIndexInFile) {
+        this.storeIndexInFile = storeIndexInFile;
+        return this;
+    }
 
-	/// Returns whether the computed index/filter is stored in the file.
-	///
-	/// @return `true` if the computed index/filter is stored in the file
-	public boolean isStoreIndexInFile() {
-		return storeIndexInFile;
-	}
+    /// Returns whether the computed index/filter is stored in the file.
+    ///
+    /// @return `true` if the computed index/filter is stored in the file
+    public boolean isStoreIndexInFile() {
+        return storeIndexInFile;
+    }
 }

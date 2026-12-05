@@ -8,22 +8,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class IOPriorityTest {
 
-	@ParameterizedTest
-	@EnumSource(IOPriority.class)
-	void fromValue_roundTrips(IOPriority priority) {
-		// Given / When
-		var result = IOPriority.fromValue(priority.getValue());
+    @ParameterizedTest
+    @EnumSource(IOPriority.class)
+    void fromValue_roundTrips(IOPriority priority) {
+        // Given / When
+        var result = IOPriority.fromValue(priority.getValue());
 
-		// Then
-		assertThat(result).isEqualTo(priority);
-	}
+        // Then
+        assertThat(result).isEqualTo(priority);
+    }
 
-	@Test
-	void fromValue_unknownValue_fallsBackToTotal() {
-		// Given / When
-		var result = IOPriority.fromValue(99);
+    @Test
+    void fromValue_unknownValue_fallsBackToTotal() {
+        // Given / When
+        var result = IOPriority.fromValue(99);
 
-		// Then
-		assertThat(result).isEqualTo(IOPriority.TOTAL);
-	}
+        // Then
+        assertThat(result).isEqualTo(IOPriority.TOTAL);
+    }
 }

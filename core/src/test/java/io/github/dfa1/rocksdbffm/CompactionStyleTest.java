@@ -12,22 +12,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /// default-throw branch uncovered.
 class CompactionStyleTest {
 
-	@ParameterizedTest
-	@CsvSource({
-			"0, LEVEL",
-			"1, UNIVERSAL",
-			"2, FIFO",
-	})
-	void fromValue_mapsEveryKnownValue(int value, Options.CompactionStyle expected) {
-		// Given / When / Then
-		assertThat(Options.CompactionStyle.fromValue(value)).isEqualTo(expected);
-	}
+    @ParameterizedTest
+    @CsvSource({
+            "0, LEVEL",
+            "1, UNIVERSAL",
+            "2, FIFO",
+    })
+    void fromValue_mapsEveryKnownValue(int value, Options.CompactionStyle expected) {
+        // Given / When / Then
+        assertThat(Options.CompactionStyle.fromValue(value)).isEqualTo(expected);
+    }
 
-	@ParameterizedTest
-	@CsvSource({"-1", "3"})
-	void fromValue_rejectsUnknownValue(int value) {
-		// Given / When / Then
-		assertThatThrownBy(() -> Options.CompactionStyle.fromValue(value))
-				.isInstanceOf(IllegalArgumentException.class);
-	}
+    @ParameterizedTest
+    @CsvSource({"-1", "3"})
+    void fromValue_rejectsUnknownValue(int value) {
+        // Given / When / Then
+        assertThatThrownBy(() -> Options.CompactionStyle.fromValue(value))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

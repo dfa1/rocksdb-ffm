@@ -30,64 +30,64 @@ import java.lang.invoke.MethodHandle;
 /// ```
 public final class Snapshot extends NativeObjectChild {
 
-	/// `uint64_t rocksdb_snapshot_get_sequence_number(const rocksdb_snapshot_t* snapshot);`
-	private static final MethodHandle MH_SEQUENCE_NUMBER = NativeLibrary.downcall(
-		"rocksdb_snapshot_get_sequence_number", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)
-	);
-	/// `void rocksdb_release_snapshot(rocksdb_t* db, const rocksdb_snapshot_t* snapshot);`
-	private static final MethodHandle MH_RELEASE = NativeLibrary.downcall(
-		"rocksdb_release_snapshot", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
-	// rocksdb_free(ptr*) — for Transaction snapshots
+    /// `uint64_t rocksdb_snapshot_get_sequence_number(const rocksdb_snapshot_t* snapshot);`
+    private static final MethodHandle MH_SEQUENCE_NUMBER = NativeLibrary.downcall(
+        "rocksdb_snapshot_get_sequence_number", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)
+    );
+    /// `void rocksdb_release_snapshot(rocksdb_t* db, const rocksdb_snapshot_t* snapshot);`
+    private static final MethodHandle MH_RELEASE = NativeLibrary.downcall(
+        "rocksdb_release_snapshot", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
+    // rocksdb_free(ptr*) — for Transaction snapshots
 
-	/// DB pointer used to release the snapshot; NULL signals that `rocksdb_free`
-	/// should be used instead (transaction snapshot ownership model).
-	private final MemorySegment dbPtr;
+    /// DB pointer used to release the snapshot; NULL signals that `rocksdb_free`
+    /// should be used instead (transaction snapshot ownership model).
+    private final MemorySegment dbPtr;
 
-	/// Creates a snapshot owned by a RocksDB or TransactionDB instance, and registers it with
-	/// `owningDb` so it is released automatically if `owningDb` closes first.
-	///
-	/// @param owningDb the DB object `dbPtr` belongs to
-	/// @param dbPtr    native pointer passed to `rocksdb_release_snapshot`
-	/// @param ptr      the native snapshot pointer
-	Snapshot(NativeObjectParent owningDb, MemorySegment dbPtr, MemorySegment ptr) {
-		super(ptr);
-		this.dbPtr = dbPtr;
-		childOf(owningDb);
-	}
+    /// Creates a snapshot owned by a RocksDB or TransactionDB instance, and registers it with
+    /// `owningDb` so it is released automatically if `owningDb` closes first.
+    ///
+    /// @param owningDb the DB object `dbPtr` belongs to
+    /// @param dbPtr    native pointer passed to `rocksdb_release_snapshot`
+    /// @param ptr      the native snapshot pointer
+    Snapshot(NativeObjectParent owningDb, MemorySegment dbPtr, MemorySegment ptr) {
+        super(ptr);
+        this.dbPtr = dbPtr;
+        childOf(owningDb);
+    }
 
-	/// Creates a snapshot borrowed from a [Transaction]: `rocksdb_transaction_get_snapshot` returns a malloc'd
-	/// wrapper around a snapshot the transaction itself owns. It is a child of that transaction, released
-	/// (via `rocksdb_free` rather than `rocksdb_release_snapshot`) before the transaction is destroyed, so it
-	/// can never read the transaction's freed snapshot.
-	///
-	/// @param owningTransaction the transaction the snapshot was taken from
-	/// @param ptr               the malloc'd `rocksdb_snapshot_t*` wrapper
-	Snapshot(Transaction owningTransaction, MemorySegment ptr) {
-		super(ptr);
-		this.dbPtr = MemorySegment.NULL;
-		childOf(owningTransaction);
-	}
+    /// Creates a snapshot borrowed from a [Transaction]: `rocksdb_transaction_get_snapshot` returns a malloc'd
+    /// wrapper around a snapshot the transaction itself owns. It is a child of that transaction, released
+    /// (via `rocksdb_free` rather than `rocksdb_release_snapshot`) before the transaction is destroyed, so it
+    /// can never read the transaction's freed snapshot.
+    ///
+    /// @param owningTransaction the transaction the snapshot was taken from
+    /// @param ptr               the malloc'd `rocksdb_snapshot_t*` wrapper
+    Snapshot(Transaction owningTransaction, MemorySegment ptr) {
+        super(ptr);
+        this.dbPtr = MemorySegment.NULL;
+        childOf(owningTransaction);
+    }
 
-	/// Returns the sequence number at which this snapshot was taken.
-	/// Useful for ordering and debugging.
-	///
-	/// @return the snapshot's sequence number
-	public SequenceNumber sequenceNumber() {
-		return SequenceNumber.of(NativeFields.getLong(MH_SEQUENCE_NUMBER, ptr()));
-	}
+    /// Returns the sequence number at which this snapshot was taken.
+    /// Useful for ordering and debugging.
+    ///
+    /// @return the snapshot's sequence number
+    public SequenceNumber sequenceNumber() {
+        return SequenceNumber.of(NativeFields.getLong(MH_SEQUENCE_NUMBER, ptr()));
+    }
 
-	@Override
-	protected void tryClose(MemorySegment ptr) throws Throwable {
-		if (MemorySegment.NULL.equals(dbPtr)) {
-			// Borrowed from a transaction: only the malloc'd wrapper is ours to free.
-			NativeCalls.free(ptr);
-			return;
-		}
-		// If this runs because the database's own close() is sweeping its children, dbPtr is still valid:
-		// the database captures its raw pointer before closing children, so this release is safe whichever
-		// side closed first.
-		MH_RELEASE.invokeExact(dbPtr, ptr);
-	}
+    @Override
+    protected void tryClose(MemorySegment ptr) throws Throwable {
+        if (MemorySegment.NULL.equals(dbPtr)) {
+            // Borrowed from a transaction: only the malloc'd wrapper is ours to free.
+            NativeCalls.free(ptr);
+            return;
+        }
+        // If this runs because the database's own close() is sweeping its children, dbPtr is still valid:
+        // the database captures its raw pointer before closing children, so this release is safe whichever
+        // side closed first.
+        MH_RELEASE.invokeExact(dbPtr, ptr);
+    }
 
 }

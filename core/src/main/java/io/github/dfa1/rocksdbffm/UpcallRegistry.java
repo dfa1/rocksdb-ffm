@@ -15,38 +15,38 @@ import java.util.concurrent.atomic.AtomicLong;
 /// @param <T> the type of value being registered (a callback, or a bundle of callback state)
 final class UpcallRegistry<T> {
 
-	private final ConcurrentHashMap<Long, T> registry;
-	private final AtomicLong nextId;
+    private final ConcurrentHashMap<Long, T> registry;
+    private final AtomicLong nextId;
 
-	UpcallRegistry() {
-		this.registry = new ConcurrentHashMap<>();
-		this.nextId = new AtomicLong(1);
-	}
+    UpcallRegistry() {
+        this.registry = new ConcurrentHashMap<>();
+        this.nextId = new AtomicLong(1);
+    }
 
-	/// Registers `value` and returns the `state` pointer to pass to the native call.
-	///
-	/// @param value the value to register
-	/// @return a `MemorySegment` encoding the registry id as an address; not real memory
-	MemorySegment register(T value) {
-		long id = nextId.getAndIncrement();
-		registry.put(id, value);
-		return MemorySegment.ofAddress(id);
-	}
+    /// Registers `value` and returns the `state` pointer to pass to the native call.
+    ///
+    /// @param value the value to register
+    /// @return a `MemorySegment` encoding the registry id as an address; not real memory
+    MemorySegment register(T value) {
+        long id = nextId.getAndIncrement();
+        registry.put(id, value);
+        return MemorySegment.ofAddress(id);
+    }
 
-	/// Looks up the value registered for `state`, without removing it.
-	///
-	/// @param state the `state` pointer received on an upcall
-	/// @return the registered value, or `null` if not found (e.g. after [#unregister])
-	T get(MemorySegment state) {
-		return registry.get(state.address());
-	}
+    /// Looks up the value registered for `state`, without removing it.
+    ///
+    /// @param state the `state` pointer received on an upcall
+    /// @return the registered value, or `null` if not found (e.g. after [#unregister])
+    T get(MemorySegment state) {
+        return registry.get(state.address());
+    }
 
-	/// Removes and returns the value registered for `state`.
-	///
-	/// @param state the `state` pointer received on an upcall, or reconstructed from an id held by
-	///              the Java wrapper
-	/// @return the removed value, or `null` if not found
-	T unregister(MemorySegment state) {
-		return registry.remove(state.address());
-	}
+    /// Removes and returns the value registered for `state`.
+    ///
+    /// @param state the `state` pointer received on an upcall, or reconstructed from an id held by
+    ///              the Java wrapper
+    /// @return the removed value, or `null` if not found
+    T unregister(MemorySegment state) {
+        return registry.remove(state.address());
+    }
 }

@@ -20,41 +20,41 @@ import java.lang.invoke.MethodHandle;
 /// ```
 public final class SliceTransform extends NativeObject {
 
-	/// `rocksdb_slicetransform_t* rocksdb_slicetransform_create_fixed_prefix(size_t);`
-	private static final MethodHandle MH_CREATE_FIXED_PREFIX = NativeLibrary.downcall(
-		"rocksdb_slicetransform_create_fixed_prefix", FunctionDescriptor.of(ValueLayout.ADDRESS, NativeCalls.SIZE_T)
-	);
-	/// `void rocksdb_slicetransform_destroy(rocksdb_slicetransform_t*);`
-	private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
-		"rocksdb_slicetransform_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
-	);
+    /// `rocksdb_slicetransform_t* rocksdb_slicetransform_create_fixed_prefix(size_t);`
+    private static final MethodHandle MH_CREATE_FIXED_PREFIX = NativeLibrary.downcall(
+        "rocksdb_slicetransform_create_fixed_prefix", FunctionDescriptor.of(ValueLayout.ADDRESS, NativeCalls.SIZE_T)
+    );
+    /// `void rocksdb_slicetransform_destroy(rocksdb_slicetransform_t*);`
+    private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
+        "rocksdb_slicetransform_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
+    );
 
-	private SliceTransform(MemorySegment ptr) {
-		super(ptr);
-	}
+    private SliceTransform(MemorySegment ptr) {
+        super(ptr);
+    }
 
-	/// Creates a fixed-length prefix transform: the prefix of every key is its
-	/// leading `prefixLen` bytes. Keys shorter than `prefixLen` are outside the
-	/// transform's domain — RocksDB skips prefix-based filtering/bloom entries
-	/// for them entirely, so this is only safe when every key is at least
-	/// `prefixLen` bytes long.
-	///
-	/// @param prefixLen number of leading key bytes that make up the prefix
-	/// @return a new [SliceTransform]; caller must close it (or transfer ownership via [Options#setPrefixExtractor(SliceTransform)])
-	/// @throws IllegalArgumentException if `prefixLen` is negative
-	public static SliceTransform newFixedPrefix(long prefixLen) {
-		if (prefixLen < 0) {
-			throw new IllegalArgumentException("prefixLen must not be negative: " + prefixLen);
-		}
-		try {
-			return new SliceTransform((MemorySegment) MH_CREATE_FIXED_PREFIX.invokeExact(prefixLen));
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("SliceTransform.newFixedPrefix failed", t);
-		}
-	}
+    /// Creates a fixed-length prefix transform: the prefix of every key is its
+    /// leading `prefixLen` bytes. Keys shorter than `prefixLen` are outside the
+    /// transform's domain — RocksDB skips prefix-based filtering/bloom entries
+    /// for them entirely, so this is only safe when every key is at least
+    /// `prefixLen` bytes long.
+    ///
+    /// @param prefixLen number of leading key bytes that make up the prefix
+    /// @return a new [SliceTransform]; caller must close it (or transfer ownership via [Options#setPrefixExtractor(SliceTransform)])
+    /// @throws IllegalArgumentException if `prefixLen` is negative
+    public static SliceTransform newFixedPrefix(long prefixLen) {
+        if (prefixLen < 0) {
+            throw new IllegalArgumentException("prefixLen must not be negative: " + prefixLen);
+        }
+        try {
+            return new SliceTransform((MemorySegment) MH_CREATE_FIXED_PREFIX.invokeExact(prefixLen));
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("SliceTransform.newFixedPrefix failed", t);
+        }
+    }
 
-	@Override
-	protected void tryClose(MemorySegment ptr) throws Throwable {
-		MH_DESTROY.invokeExact(ptr);
-	}
+    @Override
+    protected void tryClose(MemorySegment ptr) throws Throwable {
+        MH_DESTROY.invokeExact(ptr);
+    }
 }

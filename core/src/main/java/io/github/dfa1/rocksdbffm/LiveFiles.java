@@ -39,94 +39,94 @@ import java.util.NoSuchElementException;
 /// ```
 public final class LiveFiles extends NativeObject implements Iterable<LiveFileInfo> {
 
-	/// `const rocksdb_livefiles_t* rocksdb_livefiles(rocksdb_t* db);`
-	private static final MethodHandle MH_LIVEFILES = NativeLibrary.downcall(
-		"rocksdb_livefiles", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
-	);
-	/// `int rocksdb_livefiles_count(const rocksdb_livefiles_t*);`
-	private static final MethodHandle MH_COUNT = NativeLibrary.downcall(
-		"rocksdb_livefiles_count", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)
-	);
-	/// `void rocksdb_livefiles_destroy(const rocksdb_livefiles_t*);`
-	private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
-		"rocksdb_livefiles_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
-	);
+    /// `const rocksdb_livefiles_t* rocksdb_livefiles(rocksdb_t* db);`
+    private static final MethodHandle MH_LIVEFILES = NativeLibrary.downcall(
+        "rocksdb_livefiles", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    );
+    /// `int rocksdb_livefiles_count(const rocksdb_livefiles_t*);`
+    private static final MethodHandle MH_COUNT = NativeLibrary.downcall(
+        "rocksdb_livefiles_count", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)
+    );
+    /// `void rocksdb_livefiles_destroy(const rocksdb_livefiles_t*);`
+    private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
+        "rocksdb_livefiles_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
+    );
 
-	// Cached at fetch time so size()/get() keep working after close() instead of going through
-	// ptr() (which would throw IllegalStateException) — not a performance optimization, since
-	// rocksdb_livefiles_count is just a std::vector::size() call. The underlying
-	// std::vector<LiveFileMetaData> (rocksdb/db/c.cc's rocksdb_livefiles_t) is populated once by
-	// rocksdb_livefiles() and never mutated afterward, so caching it is also always correct.
-	private final int count;
+    // Cached at fetch time so size()/get() keep working after close() instead of going through
+    // ptr() (which would throw IllegalStateException) — not a performance optimization, since
+    // rocksdb_livefiles_count is just a std::vector::size() call. The underlying
+    // std::vector<LiveFileMetaData> (rocksdb/db/c.cc's rocksdb_livefiles_t) is populated once by
+    // rocksdb_livefiles() and never mutated afterward, so caching it is also always correct.
+    private final int count;
 
-	private LiveFiles(MemorySegment ptr, int count) {
-		super(ptr);
-		this.count = count;
-	}
+    private LiveFiles(MemorySegment ptr, int count) {
+        super(ptr);
+        this.count = count;
+    }
 
-	/// Captures live-file metadata for the database behind `dbPtr`.
-	///
-	/// @param dbPtr native `rocksdb_t*` to inspect
-	/// @return a new [LiveFiles] snapshot; caller must close it
-	static LiveFiles fetch(MemorySegment dbPtr) {
-		try {
-			MemorySegment listPtr = (MemorySegment) MH_LIVEFILES.invokeExact(dbPtr);
-			int count = (int) MH_COUNT.invokeExact(listPtr);
-			return new LiveFiles(listPtr, count);
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("getLiveFiles failed", t);
-		}
-	}
+    /// Captures live-file metadata for the database behind `dbPtr`.
+    ///
+    /// @param dbPtr native `rocksdb_t*` to inspect
+    /// @return a new [LiveFiles] snapshot; caller must close it
+    static LiveFiles fetch(MemorySegment dbPtr) {
+        try {
+            MemorySegment listPtr = (MemorySegment) MH_LIVEFILES.invokeExact(dbPtr);
+            int count = (int) MH_COUNT.invokeExact(listPtr);
+            return new LiveFiles(listPtr, count);
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("getLiveFiles failed", t);
+        }
+    }
 
-	/// Returns the number of live SST files captured in this snapshot.
-	///
-	/// @return the number of files
-	public int size() {
-		return count;
-	}
+    /// Returns the number of live SST files captured in this snapshot.
+    ///
+    /// @return the number of files
+    public int size() {
+        return count;
+    }
 
-	/// Returns a lazy view over the file at `index`. No field is read from native memory
-	/// until an accessor on the returned [LiveFileInfo] is called.
-	///
-	/// @param index zero-based index, must be less than [#size()]
-	/// @return a [LiveFileInfo] view backed by this list
-	public LiveFileInfo get(int index) {
-		if (index < 0 || index >= count) {
-			throw new IndexOutOfBoundsException("index " + index + " out of bounds for size " + count);
-		}
-		return new LiveFileInfo(this, index);
-	}
+    /// Returns a lazy view over the file at `index`. No field is read from native memory
+    /// until an accessor on the returned [LiveFileInfo] is called.
+    ///
+    /// @param index zero-based index, must be less than [#size()]
+    /// @return a [LiveFileInfo] view backed by this list
+    public LiveFileInfo get(int index) {
+        if (index < 0 || index >= count) {
+            throw new IndexOutOfBoundsException("index " + index + " out of bounds for size " + count);
+        }
+        return new LiveFileInfo(this, index);
+    }
 
-	/// Returns an iterator over lazy [LiveFileInfo] views, one per live SST file.
-	///
-	/// @return an iterator over this list
-	@Override
-	public Iterator<LiveFileInfo> iterator() {
-		return new Iterator<>() {
-			private int i;
+    /// Returns an iterator over lazy [LiveFileInfo] views, one per live SST file.
+    ///
+    /// @return an iterator over this list
+    @Override
+    public Iterator<LiveFileInfo> iterator() {
+        return new Iterator<>() {
+            private int i;
 
-			@Override
-			public boolean hasNext() {
-				return i < count;
-			}
+            @Override
+            public boolean hasNext() {
+                return i < count;
+            }
 
-			@Override
-			public LiveFileInfo next() {
-				if (!hasNext()) {
-					throw new NoSuchElementException();
-				}
-				// Routed through the bounds-checked get(int), not constructed directly: if the
-				// index bookkeeping here ever regresses (e.g. corrupts to negative), this throws
-				// IndexOutOfBoundsException instead of handing a bad index to LiveFileInfo, whose
-				// native accessors do an unchecked std::vector::operator[] — a negative int
-				// reinterpreted as an enormous size_t is a near-certain native OOB read/crash.
-				return get(i++);
-			}
-		};
-	}
+            @Override
+            public LiveFileInfo next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                // Routed through the bounds-checked get(int), not constructed directly: if the
+                // index bookkeeping here ever regresses (e.g. corrupts to negative), this throws
+                // IndexOutOfBoundsException instead of handing a bad index to LiveFileInfo, whose
+                // native accessors do an unchecked std::vector::operator[] — a negative int
+                // reinterpreted as an enormous size_t is a near-certain native OOB read/crash.
+                return get(i++);
+            }
+        };
+    }
 
-	@Override
-	protected void tryClose(MemorySegment ptr) throws Throwable {
-		MH_DESTROY.invokeExact(ptr);
-	}
+    @Override
+    protected void tryClose(MemorySegment ptr) throws Throwable {
+        MH_DESTROY.invokeExact(ptr);
+    }
 }

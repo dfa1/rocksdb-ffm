@@ -60,258 +60,258 @@ import java.util.concurrent.TimeUnit;
 @Fork(value = 1, jvmArgsPrepend = {"--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"})
 public class FfmBenchmark {
 
-	private ReadWriteDB db;
-	private Path dbPath;
+    private ReadWriteDB db;
+    private Path dbPath;
 
-	// byte[] tier
-	private byte[] writeKeyBytes;
-	private byte[] writeValueBytes;
-	private byte[] readKeyBytes;
+    // byte[] tier
+    private byte[] writeKeyBytes;
+    private byte[] writeValueBytes;
+    private byte[] readKeyBytes;
 
-	// ByteBuffer tier
-	private ByteBuffer writeKeyByteBuffer;
-	private ByteBuffer writeValByteBuffer;
-	private ByteBuffer readKeyByteBuffer;
-	private ByteBuffer readValByteBuffer;
+    // ByteBuffer tier
+    private ByteBuffer writeKeyByteBuffer;
+    private ByteBuffer writeValByteBuffer;
+    private ByteBuffer readKeyByteBuffer;
+    private ByteBuffer readValByteBuffer;
 
-	// MemorySegment tier — confined arena held open for the full trial lifetime
-	private Arena arenaMemorySegment;
-	private MemorySegment writeKeyMemorySegment;
-	private MemorySegment writeValueMemorySegment;
-	private MemorySegment readKeyMemorySegment;
-	private MemorySegment readValMemorySegment;
+    // MemorySegment tier — confined arena held open for the full trial lifetime
+    private Arena arenaMemorySegment;
+    private MemorySegment writeKeyMemorySegment;
+    private MemorySegment writeValueMemorySegment;
+    private MemorySegment readKeyMemorySegment;
+    private MemorySegment readValMemorySegment;
 
-	// Same writes with the WAL off, to separate WAL cost from memtable-insert cost.
-	private WriteOptions noWalWriteOptions;
+    // Same writes with the WAL off, to separate WAL cost from memtable-insert cost.
+    private WriteOptions noWalWriteOptions;
 
-	// "arena reuse" rows: one arena rewound before every put instead of a fresh
-	// Arena.ofConfined() per call. 4 KB is far more than one put's key + value + err holder.
-	private ResettableArena reusedArena;
+    // "arena reuse" rows: one arena rewound before every put instead of a fresh
+    // Arena.ofConfined() per call. 4 KB is far more than one put's key + value + err holder.
+    private ResettableArena reusedArena;
 
-	private WriteBatch batch;
-	private byte[][] batchKeys;
-	private byte[][] batchValues;
-	private ByteBuffer[] batchKeysByteBuffer;
-	private ByteBuffer[] batchValuesByteBuffer;
-	private MemorySegment[] batchKeysMemorySegment;
-	private MemorySegment[] batchValuesMemorySegment;
+    private WriteBatch batch;
+    private byte[][] batchKeys;
+    private byte[][] batchValues;
+    private ByteBuffer[] batchKeysByteBuffer;
+    private ByteBuffer[] batchValuesByteBuffer;
+    private MemorySegment[] batchKeysMemorySegment;
+    private MemorySegment[] batchValuesMemorySegment;
 
-	// Instant tier — 8-byte long value, byte[] get + deserialize vs zero-copy get(key, Mapper)
-	private byte[] instantKeyBytes;
-	private MemorySegment instantKeyMemorySegment;
+    // Instant tier — 8-byte long value, byte[] get + deserialize vs zero-copy get(key, Mapper)
+    private byte[] instantKeyBytes;
+    private MemorySegment instantKeyMemorySegment;
 
-	@Setup(Level.Trial)
-	public void setup() throws Exception {
-		dbPath = Files.createTempDirectory("bench-ffm-");
-		try (Options createOptions = Options.newOptions().setCreateIfMissing(true)) {
-			db = RocksDB.openReadWrite(dbPath, createOptions);
-		}
-		noWalWriteOptions = WriteOptions.newWriteOptions().setDisableWal(true);
-		reusedArena = new ResettableArena(4096);
+    @Setup(Level.Trial)
+    public void setup() throws Exception {
+        dbPath = Files.createTempDirectory("bench-ffm-");
+        try (Options createOptions = Options.newOptions().setCreateIfMissing(true)) {
+            db = RocksDB.openReadWrite(dbPath, createOptions);
+        }
+        noWalWriteOptions = WriteOptions.newWriteOptions().setDisableWal(true);
+        reusedArena = new ResettableArena(4096);
 
-		// --- byte[] tier ---
-		writeKeyBytes = TestData.WRITE_KEY_BYTES.clone();
-		writeValueBytes = TestData.WRITE_VALUE_BYTES.clone();
-		readKeyBytes = TestData.READ_KEY_BYTES.clone();
+        // --- byte[] tier ---
+        writeKeyBytes = TestData.WRITE_KEY_BYTES.clone();
+        writeValueBytes = TestData.WRITE_VALUE_BYTES.clone();
+        readKeyBytes = TestData.READ_KEY_BYTES.clone();
 
-		// --- ByteBuffer tier ---
-		writeKeyByteBuffer = ByteBuffer.allocateDirect(TestData.WRITE_KEY_BYTES.length);
-		writeKeyByteBuffer.put(TestData.WRITE_KEY_BYTES).flip();
-		writeValByteBuffer = ByteBuffer.allocateDirect(TestData.WRITE_VALUE_BYTES.length);
-		writeValByteBuffer.put(TestData.WRITE_VALUE_BYTES).flip();
-		readKeyByteBuffer = ByteBuffer.allocateDirect(TestData.READ_KEY_BYTES.length);
-		readKeyByteBuffer.put(TestData.READ_KEY_BYTES).flip();
-		readValByteBuffer = ByteBuffer.allocateDirect(64);
+        // --- ByteBuffer tier ---
+        writeKeyByteBuffer = ByteBuffer.allocateDirect(TestData.WRITE_KEY_BYTES.length);
+        writeKeyByteBuffer.put(TestData.WRITE_KEY_BYTES).flip();
+        writeValByteBuffer = ByteBuffer.allocateDirect(TestData.WRITE_VALUE_BYTES.length);
+        writeValByteBuffer.put(TestData.WRITE_VALUE_BYTES).flip();
+        readKeyByteBuffer = ByteBuffer.allocateDirect(TestData.READ_KEY_BYTES.length);
+        readKeyByteBuffer.put(TestData.READ_KEY_BYTES).flip();
+        readValByteBuffer = ByteBuffer.allocateDirect(64);
 
-		// --- MemorySegment tier ---
-		arenaMemorySegment = Arena.ofConfined();
-		writeKeyMemorySegment = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, TestData.WRITE_KEY_BYTES);
-		writeValueMemorySegment = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, TestData.WRITE_VALUE_BYTES);
-		readKeyMemorySegment = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, TestData.READ_KEY_BYTES);
-		readValMemorySegment = arenaMemorySegment.allocate(64);
+        // --- MemorySegment tier ---
+        arenaMemorySegment = Arena.ofConfined();
+        writeKeyMemorySegment = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, TestData.WRITE_KEY_BYTES);
+        writeValueMemorySegment = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, TestData.WRITE_VALUE_BYTES);
+        readKeyMemorySegment = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, TestData.READ_KEY_BYTES);
+        readValMemorySegment = arenaMemorySegment.allocate(64);
 
-		// Seed the read key
-		db.put(TestData.READ_KEY_BYTES, TestData.READ_VALUE_BYTES);
+        // Seed the read key
+        db.put(TestData.READ_KEY_BYTES, TestData.READ_VALUE_BYTES);
 
-		// --- Instant tier ---
-		instantKeyBytes = "instant-key".getBytes();
-		instantKeyMemorySegment = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, instantKeyBytes);
-		ByteBuffer instantValue = ByteBuffer.allocate(Long.BYTES).order(ByteOrder.nativeOrder());
-		instantValue.putLong(Instant.now().getEpochSecond());
-		db.put(instantKeyBytes, instantValue.array());
+        // --- Instant tier ---
+        instantKeyBytes = "instant-key".getBytes();
+        instantKeyMemorySegment = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, instantKeyBytes);
+        ByteBuffer instantValue = ByteBuffer.allocate(Long.BYTES).order(ByteOrder.nativeOrder());
+        instantValue.putLong(Instant.now().getEpochSecond());
+        db.put(instantKeyBytes, instantValue.array());
 
-		// --- batch: byte[] tier ---
-		batchKeys = TestData.batchKeys();
-		batchValues = TestData.batchValues();
-		batch = WriteBatch.create();
+        // --- batch: byte[] tier ---
+        batchKeys = TestData.batchKeys();
+        batchValues = TestData.batchValues();
+        batch = WriteBatch.create();
 
-		// --- batch: ByteBuffer tier ---
-		batchKeysByteBuffer = new ByteBuffer[TestData.WRITE_BATCH_SIZE];
-		batchValuesByteBuffer = new ByteBuffer[TestData.WRITE_BATCH_SIZE];
-		for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
-			batchKeysByteBuffer[i] = ByteBuffer.allocateDirect(batchKeys[i].length).put(batchKeys[i]).flip();
-			batchValuesByteBuffer[i] = ByteBuffer.allocateDirect(batchValues[i].length).put(batchValues[i]).flip();
-		}
+        // --- batch: ByteBuffer tier ---
+        batchKeysByteBuffer = new ByteBuffer[TestData.WRITE_BATCH_SIZE];
+        batchValuesByteBuffer = new ByteBuffer[TestData.WRITE_BATCH_SIZE];
+        for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
+            batchKeysByteBuffer[i] = ByteBuffer.allocateDirect(batchKeys[i].length).put(batchKeys[i]).flip();
+            batchValuesByteBuffer[i] = ByteBuffer.allocateDirect(batchValues[i].length).put(batchValues[i]).flip();
+        }
 
-		// --- batch: MemorySegment tier ---
-		batchKeysMemorySegment = new MemorySegment[TestData.WRITE_BATCH_SIZE];
-		batchValuesMemorySegment = new MemorySegment[TestData.WRITE_BATCH_SIZE];
-		for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
-			batchKeysMemorySegment[i] = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, batchKeys[i]);
-			batchValuesMemorySegment[i] = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, batchValues[i]);
-		}
-	}
+        // --- batch: MemorySegment tier ---
+        batchKeysMemorySegment = new MemorySegment[TestData.WRITE_BATCH_SIZE];
+        batchValuesMemorySegment = new MemorySegment[TestData.WRITE_BATCH_SIZE];
+        for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
+            batchKeysMemorySegment[i] = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, batchKeys[i]);
+            batchValuesMemorySegment[i] = arenaMemorySegment.allocateFrom(ValueLayout.JAVA_BYTE, batchValues[i]);
+        }
+    }
 
-	@TearDown(Level.Trial)
-	public void teardown() throws IOException {
-		batch.close();
-		db.close();
-		noWalWriteOptions.close();
-		reusedArena.close();
-		arenaMemorySegment.close();
-		TestData.deleteDir(dbPath);
-	}
+    @TearDown(Level.Trial)
+    public void teardown() throws IOException {
+        batch.close();
+        db.close();
+        noWalWriteOptions.close();
+        reusedArena.close();
+        arenaMemorySegment.close();
+        TestData.deleteDir(dbPath);
+    }
 
-	// ---- byte[] tier -------------------------------------------------------
+    // ---- byte[] tier -------------------------------------------------------
 
-	@Benchmark
-	public void writesBytes() {
-		db.put(writeKeyBytes, writeValueBytes);
-	}
+    @Benchmark
+    public void writesBytes() {
+        db.put(writeKeyBytes, writeValueBytes);
+    }
 
-	@Benchmark
-	public void writesBytesNoWal() {
-		db.put(noWalWriteOptions, writeKeyBytes, writeValueBytes);
-	}
+    @Benchmark
+    public void writesBytesNoWal() {
+        db.put(noWalWriteOptions, writeKeyBytes, writeValueBytes);
+    }
 
-	@Benchmark
-	public void writesBytesArena() {
-		reusedArena.reset();
-		db.put(reusedArena, writeKeyBytes, writeValueBytes);
-	}
+    @Benchmark
+    public void writesBytesArena() {
+        reusedArena.reset();
+        db.put(reusedArena, writeKeyBytes, writeValueBytes);
+    }
 
-	@Benchmark
-	public byte[] readsBytes() {
-		return db.get(readKeyBytes);
-	}
+    @Benchmark
+    public byte[] readsBytes() {
+        return db.get(readKeyBytes);
+    }
 
-	// ---- ByteBuffer tier ---------------------------------------------------
+    // ---- ByteBuffer tier ---------------------------------------------------
 
-	@Benchmark
-	public void writesDirectByteBuffer() {
-		writeKeyByteBuffer.rewind();
-		writeValByteBuffer.rewind();
-		db.put(writeKeyByteBuffer, writeValByteBuffer);
-	}
+    @Benchmark
+    public void writesDirectByteBuffer() {
+        writeKeyByteBuffer.rewind();
+        writeValByteBuffer.rewind();
+        db.put(writeKeyByteBuffer, writeValByteBuffer);
+    }
 
-	@Benchmark
-	public CopyResult readsDirectByteBuffer() {
-		readKeyByteBuffer.rewind();
-		readValByteBuffer.clear();
-		return db.get(readKeyByteBuffer, readValByteBuffer);
-	}
+    @Benchmark
+    public CopyResult readsDirectByteBuffer() {
+        readKeyByteBuffer.rewind();
+        readValByteBuffer.clear();
+        return db.get(readKeyByteBuffer, readValByteBuffer);
+    }
 
-	// ---- byte[] via rocksdb_get_into_buffer, for comparison against readsBytes ---------
+    // ---- byte[] via rocksdb_get_into_buffer, for comparison against readsBytes ---------
 
-	@Benchmark
-	public byte[] getViaCopy() {
-		readKeyByteBuffer.rewind();
-		readValByteBuffer.clear();
-		CopyResult result = db.get(readKeyByteBuffer, readValByteBuffer);
-		if (!(result instanceof CopyResult.Copied)) {
-			throw new IllegalStateException("unexpected: " + result);
-		}
-		readValByteBuffer.flip();
-		byte[] bytes = new byte[readValByteBuffer.remaining()];
-		readValByteBuffer.get(bytes);
-		return bytes;
-	}
+    @Benchmark
+    public byte[] getViaCopy() {
+        readKeyByteBuffer.rewind();
+        readValByteBuffer.clear();
+        CopyResult result = db.get(readKeyByteBuffer, readValByteBuffer);
+        if (!(result instanceof CopyResult.Copied)) {
+            throw new IllegalStateException("unexpected: " + result);
+        }
+        readValByteBuffer.flip();
+        byte[] bytes = new byte[readValByteBuffer.remaining()];
+        readValByteBuffer.get(bytes);
+        return bytes;
+    }
 
-	// ---- MemorySegment tier (FFM-only) ------------------------------------
+    // ---- MemorySegment tier (FFM-only) ------------------------------------
 
-	@Benchmark
-	public void writesMemorySegmentArena() {
-		reusedArena.reset();
-		db.put(reusedArena, writeKeyMemorySegment, writeValueMemorySegment);
-	}
+    @Benchmark
+    public void writesMemorySegmentArena() {
+        reusedArena.reset();
+        db.put(reusedArena, writeKeyMemorySegment, writeValueMemorySegment);
+    }
 
-	@Benchmark
-	public void writesMemorySegment() {
-		db.put(writeKeyMemorySegment, writeValueMemorySegment);
-	}
+    @Benchmark
+    public void writesMemorySegment() {
+        db.put(writeKeyMemorySegment, writeValueMemorySegment);
+    }
 
-	@Benchmark
-	public CopyResult readsMemorySegment() {
-		return db.get(readKeyMemorySegment, readValMemorySegment);
-	}
+    @Benchmark
+    public CopyResult readsMemorySegment() {
+        return db.get(readKeyMemorySegment, readValMemorySegment);
+    }
 
-	// ---- Instant deserialize: byte[] get vs zero-copy get(key, Mapper) (FFM-only) ----
+    // ---- Instant deserialize: byte[] get vs zero-copy get(key, Mapper) (FFM-only) ----
 
-	@Benchmark
-	public Instant readsInstantViaByteArray() {
-		byte[] value = db.get(instantKeyBytes);
-		long epochSecond = ByteBuffer.wrap(value).order(ByteOrder.nativeOrder()).getLong();
-		return Instant.ofEpochSecond(epochSecond);
-	}
+    @Benchmark
+    public Instant readsInstantViaByteArray() {
+        byte[] value = db.get(instantKeyBytes);
+        long epochSecond = ByteBuffer.wrap(value).order(ByteOrder.nativeOrder()).getLong();
+        return Instant.ofEpochSecond(epochSecond);
+    }
 
-	@Benchmark
-	public Instant readsInstantViaPinned() {
-		return db.get(instantKeyMemorySegment,
-				value -> Instant.ofEpochSecond(value.get(ValueLayout.JAVA_LONG, 0)));
-	}
+    @Benchmark
+    public Instant readsInstantViaPinned() {
+        return db.get(instantKeyMemorySegment,
+                value -> Instant.ofEpochSecond(value.get(ValueLayout.JAVA_LONG, 0)));
+    }
 
-	// ---- batch (byte[] keys, same as JNI) ---------------------------------
+    // ---- batch (byte[] keys, same as JNI) ---------------------------------
 
-	@Benchmark
-	public void batchWrites() {
-		batch.clear();
-		for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
-			batch.put(batchKeys[i], batchValues[i]);
-		}
-		db.write(batch);
-	}
+    @Benchmark
+    public void batchWrites() {
+        batch.clear();
+        for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
+            batch.put(batchKeys[i], batchValues[i]);
+        }
+        db.write(batch);
+    }
 
-	@Benchmark
-	public void batchWritesArena() {
-		batch.clear();
-		try (Arena arena = Arena.ofConfined()) {
-			for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
-				batch.put(arena, batchKeys[i], batchValues[i]);
-			}
-			db.write(arena, batch);
-		}
-	}
+    @Benchmark
+    public void batchWritesArena() {
+        batch.clear();
+        try (Arena arena = Arena.ofConfined()) {
+            for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
+                batch.put(arena, batchKeys[i], batchValues[i]);
+            }
+            db.write(arena, batch);
+        }
+    }
 
-	// ---- batch (ByteBuffer keys, zero-copy) --------------------------------
+    // ---- batch (ByteBuffer keys, zero-copy) --------------------------------
 
-	@Benchmark
-	public void batchWritesByteBuffer() {
-		batch.clear();
-		for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
-			batchKeysByteBuffer[i].rewind();
-			batchValuesByteBuffer[i].rewind();
-			batch.put(batchKeysByteBuffer[i], batchValuesByteBuffer[i]);
-		}
-		db.write(batch);
-	}
+    @Benchmark
+    public void batchWritesByteBuffer() {
+        batch.clear();
+        for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
+            batchKeysByteBuffer[i].rewind();
+            batchValuesByteBuffer[i].rewind();
+            batch.put(batchKeysByteBuffer[i], batchValuesByteBuffer[i]);
+        }
+        db.write(batch);
+    }
 
-	// ---- batch (MemorySegment keys, zero-copy) -----------------------------
+    // ---- batch (MemorySegment keys, zero-copy) -----------------------------
 
-	@Benchmark
-	public void batchWritesMemorySegment() {
-		batch.clear();
-		for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
-			batch.put(batchKeysMemorySegment[i], batchValuesMemorySegment[i]);
-		}
-		db.write(batch);
-	}
+    @Benchmark
+    public void batchWritesMemorySegment() {
+        batch.clear();
+        for (int i = 0; i < TestData.WRITE_BATCH_SIZE; i++) {
+            batch.put(batchKeysMemorySegment[i], batchValuesMemorySegment[i]);
+        }
+        db.write(batch);
+    }
 
-	static void main() throws Exception {
-		org.openjdk.jmh.runner.options.Options opt = new OptionsBuilder()
-				.addProfiler(GCProfiler.class)
-				.include(FfmBenchmark.class.getSimpleName())
-				.build();
+    static void main() throws Exception {
+        org.openjdk.jmh.runner.options.Options opt = new OptionsBuilder()
+                .addProfiler(GCProfiler.class)
+                .include(FfmBenchmark.class.getSimpleName())
+                .build();
 
-		new org.openjdk.jmh.runner.Runner(opt).run();
-	}
+        new org.openjdk.jmh.runner.Runner(opt).run();
+    }
 }

@@ -9,48 +9,48 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class StatisticsTest {
 
-	@TempDir
-	Path tempDir;
+    @TempDir
+    Path tempDir;
 
-	@Test
-	void statistics() {
-		try (Options options = Options.newOptions()
-				.setCreateIfMissing(true)
-				.enableStatistics()
-				.setStatisticsLevel(StatsLevel.ALL)) {
+    @Test
+    void statistics() {
+        try (Options options = Options.newOptions()
+                .setCreateIfMissing(true)
+                .enableStatistics()
+                .setStatisticsLevel(StatsLevel.ALL)) {
 
-			assertThat(options.getStatisticsLevel()).isEqualTo(StatsLevel.ALL);
+            assertThat(options.getStatisticsLevel()).isEqualTo(StatsLevel.ALL);
 
-			try (ReadWriteDB db = RocksDB.openReadWrite(tempDir, options)) {
-				db.put("key1".getBytes(), "value1".getBytes());
-				db.get("key1".getBytes());
-				db.get("key2".getBytes()); // miss
+            try (ReadWriteDB db = RocksDB.openReadWrite(tempDir, options)) {
+                db.put("key1".getBytes(), "value1".getBytes());
+                db.get("key1".getBytes());
+                db.get("key2".getBytes()); // miss
 
-				String stats = options.getStatisticsString();
+                String stats = options.getStatisticsString();
 
-				assertThat(stats)
-						.isNotNull()
-						.contains("rocksdb.number.keys.written");
+                assertThat(stats)
+                        .isNotNull()
+                        .contains("rocksdb.number.keys.written");
 
-				try (StatisticsHistogramData hist = StatisticsHistogramData.newStatisticsHistogramData()) {
-					options.getHistogramData(HistogramType.DB_GET, hist);
-					assertThat(hist.getCount()).isGreaterThan(1);
-					assertThat(hist.getAverage()).isGreaterThan(0);
-				}
-			}
-		}
-	}
+                try (StatisticsHistogramData hist = StatisticsHistogramData.newStatisticsHistogramData()) {
+                    options.getHistogramData(HistogramType.DB_GET, hist);
+                    assertThat(hist.getCount()).isGreaterThan(1);
+                    assertThat(hist.getAverage()).isGreaterThan(0);
+                }
+            }
+        }
+    }
 
-	@Test
-	void getStatisticsString_isNullWhenStatisticsNotEnabled() {
-		// Given
-		try (Options options = Options.newOptions()) {
+    @Test
+    void getStatisticsString_isNullWhenStatisticsNotEnabled() {
+        // Given
+        try (Options options = Options.newOptions()) {
 
-			// When
-			String stats = options.getStatisticsString();
+            // When
+            String stats = options.getStatisticsString();
 
-			// Then
-			assertThat(stats).isNull();
-		}
-	}
+            // Then
+            assertThat(stats).isNull();
+        }
+    }
 }

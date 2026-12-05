@@ -27,87 +27,87 @@ import java.nio.file.Path;
 /// ```
 public final class Checkpoint extends NativeObjectChild {
 
-	/// `rocksdb_checkpoint_t* rocksdb_checkpoint_object_create(rocksdb_t* db, char** errptr);`
-	private static final MethodHandle MH_CREATE = NativeLibrary.downcall(
-		"rocksdb_checkpoint_object_create",
-		FunctionDescriptor.of(ValueLayout.ADDRESS,
-			ValueLayout.ADDRESS,   // db
-			ValueLayout.ADDRESS) // errptr
-	);
-	/// `void rocksdb_checkpoint_create(rocksdb_checkpoint_t* checkpoint, const char* checkpoint_dir, uint64_t log_size_for_flush, char** errptr);`
-	private static final MethodHandle MH_EXPORT = NativeLibrary.downcall(
-		"rocksdb_checkpoint_create",
-		FunctionDescriptor.ofVoid(
-			ValueLayout.ADDRESS,   // checkpoint
-			ValueLayout.ADDRESS,   // checkpoint_dir
-			ValueLayout.JAVA_LONG, // log_size_for_flush
-			ValueLayout.ADDRESS) // errptr
-	);
-	/// `void rocksdb_checkpoint_object_destroy(rocksdb_checkpoint_t* checkpoint);`
-	private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
-		"rocksdb_checkpoint_object_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
-	);
+    /// `rocksdb_checkpoint_t* rocksdb_checkpoint_object_create(rocksdb_t* db, char** errptr);`
+    private static final MethodHandle MH_CREATE = NativeLibrary.downcall(
+        "rocksdb_checkpoint_object_create",
+        FunctionDescriptor.of(ValueLayout.ADDRESS,
+            ValueLayout.ADDRESS,   // db
+            ValueLayout.ADDRESS) // errptr
+    );
+    /// `void rocksdb_checkpoint_create(rocksdb_checkpoint_t* checkpoint, const char* checkpoint_dir, uint64_t log_size_for_flush, char** errptr);`
+    private static final MethodHandle MH_EXPORT = NativeLibrary.downcall(
+        "rocksdb_checkpoint_create",
+        FunctionDescriptor.ofVoid(
+            ValueLayout.ADDRESS,   // checkpoint
+            ValueLayout.ADDRESS,   // checkpoint_dir
+            ValueLayout.JAVA_LONG, // log_size_for_flush
+            ValueLayout.ADDRESS) // errptr
+    );
+    /// `void rocksdb_checkpoint_object_destroy(rocksdb_checkpoint_t* checkpoint);`
+    private static final MethodHandle MH_DESTROY = NativeLibrary.downcall(
+        "rocksdb_checkpoint_object_destroy", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)
+    );
 
-	private Checkpoint(NativeObjectParent owningDb, MemorySegment ptr) {
-		super(ptr);
-		// The database this checkpoint object keeps a raw pointer to.
-		childOf(owningDb);
-	}
+    private Checkpoint(NativeObjectParent owningDb, MemorySegment ptr) {
+        super(ptr);
+        // The database this checkpoint object keeps a raw pointer to.
+        childOf(owningDb);
+    }
 
-	/// Creates a checkpoint object bound to `db`.
-	/// The checkpoint object may be reused to export multiple snapshots.
-	/// Close it when done — this does not affect the database or any exported checkpoints.
-	///
-	/// Accepts any direct-DB type — [ReadWriteDB], [TtlDB], [ReadOnlyDB],
-	/// [SecondaryDB], and [OptimisticTransactionDB] all implement [RocksDBReadOperations].
-	/// A read-only or secondary handle works too: the native checkpoint call tolerates
-	/// `DisableFileDeletions` reporting "not supported" for those and proceeds anyway.
-	///
-	/// @param db the database to checkpoint
-	/// @return a new [Checkpoint] bound to `db`; caller must close it
-	public static Checkpoint newCheckpoint(RocksDBReadOperations db) {
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment err = NativeCalls.errHolder(arena);
-			var ptr = (MemorySegment) MH_CREATE.invokeExact(db.dbPtr(), err);
-			NativeCalls.checkError(err);
-			return new Checkpoint((NativeObjectParent) db, ptr);
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("newCheckpoint failed", t);
-		}
-	}
+    /// Creates a checkpoint object bound to `db`.
+    /// The checkpoint object may be reused to export multiple snapshots.
+    /// Close it when done — this does not affect the database or any exported checkpoints.
+    ///
+    /// Accepts any direct-DB type — [ReadWriteDB], [TtlDB], [ReadOnlyDB],
+    /// [SecondaryDB], and [OptimisticTransactionDB] all implement [RocksDBReadOperations].
+    /// A read-only or secondary handle works too: the native checkpoint call tolerates
+    /// `DisableFileDeletions` reporting "not supported" for those and proceeds anyway.
+    ///
+    /// @param db the database to checkpoint
+    /// @return a new [Checkpoint] bound to `db`; caller must close it
+    public static Checkpoint newCheckpoint(RocksDBReadOperations db) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment err = NativeCalls.errHolder(arena);
+            var ptr = (MemorySegment) MH_CREATE.invokeExact(db.dbPtr(), err);
+            NativeCalls.checkError(err);
+            return new Checkpoint((NativeObjectParent) db, ptr);
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("newCheckpoint failed", t);
+        }
+    }
 
-	/// Exports a consistent snapshot of the database to `checkpointDir`.
-	/// The directory must not exist yet — RocksDB creates it.
-	///
-	/// The exported directory is a fully valid RocksDB database. Open it with
-	/// [RocksDB#openReadOnly(Path)] for read-only access.
-	///
-	/// @param checkpointDir   target directory (must not exist)
-	/// @param logSizeForFlush if the WAL is larger than this threshold,
-	///                        it is flushed to SST files before the checkpoint is taken.
-	///                        Pass [MemorySize#ZERO] to always flush; pass
-	///                        `MemorySize.ofBytes(Long.MAX_VALUE)` to never flush (use WAL as-is).
-	public void exportTo(Path checkpointDir, MemorySize logSizeForFlush) {
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment err = NativeCalls.errHolder(arena);
-			var dirSeg = arena.allocateFrom(checkpointDir.toString());
-			MH_EXPORT.invokeExact(ptr(), dirSeg, logSizeForFlush.toBytes(), err);
-			NativeCalls.checkError(err);
-		} catch (Throwable t) {
-			throw NativeCalls.wrapInvokeFailure("checkpoint exportTo failed", t);
-		}
-	}
+    /// Exports a consistent snapshot of the database to `checkpointDir`.
+    /// The directory must not exist yet — RocksDB creates it.
+    ///
+    /// The exported directory is a fully valid RocksDB database. Open it with
+    /// [RocksDB#openReadOnly(Path)] for read-only access.
+    ///
+    /// @param checkpointDir   target directory (must not exist)
+    /// @param logSizeForFlush if the WAL is larger than this threshold,
+    ///                        it is flushed to SST files before the checkpoint is taken.
+    ///                        Pass [MemorySize#ZERO] to always flush; pass
+    ///                        `MemorySize.ofBytes(Long.MAX_VALUE)` to never flush (use WAL as-is).
+    public void exportTo(Path checkpointDir, MemorySize logSizeForFlush) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment err = NativeCalls.errHolder(arena);
+            var dirSeg = arena.allocateFrom(checkpointDir.toString());
+            MH_EXPORT.invokeExact(ptr(), dirSeg, logSizeForFlush.toBytes(), err);
+            NativeCalls.checkError(err);
+        } catch (Throwable t) {
+            throw NativeCalls.wrapInvokeFailure("checkpoint exportTo failed", t);
+        }
+    }
 
-	/// Exports a consistent snapshot to `checkpointDir`, flushing the WAL
-	/// first (equivalent to `exportTo(dir, MemorySize.ZERO)`).
-	///
-	/// @param checkpointDir target directory (must not exist)
-	public void exportTo(Path checkpointDir) {
-		exportTo(checkpointDir, MemorySize.ZERO);
-	}
+    /// Exports a consistent snapshot to `checkpointDir`, flushing the WAL
+    /// first (equivalent to `exportTo(dir, MemorySize.ZERO)`).
+    ///
+    /// @param checkpointDir target directory (must not exist)
+    public void exportTo(Path checkpointDir) {
+        exportTo(checkpointDir, MemorySize.ZERO);
+    }
 
-	@Override
-	public void tryClose(MemorySegment ptr) throws Throwable {
-		MH_DESTROY.invokeExact(ptr);
-	}
+    @Override
+    public void tryClose(MemorySegment ptr) throws Throwable {
+        MH_DESTROY.invokeExact(ptr);
+    }
 }

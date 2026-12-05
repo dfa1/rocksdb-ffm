@@ -13,10 +13,10 @@ import java.lang.foreign.MemorySegment;
 @FunctionalInterface
 public interface Mapper<R> {
 
-	/// Maps `value` to a result. Every caller in this codebase rejects a `null` return
-	/// with `NullPointerException` rather than accepting it silently.
-	///
-	/// @param value zero-copy, read-only view of the pinned value
-	/// @return the value produced from `value`; must not be `null`
-	R map(MemorySegment value);
+    /// Maps `value` to a result. Every caller in this codebase rejects a `null` return
+    /// with `NullPointerException` rather than accepting it silently.
+    ///
+    /// @param value zero-copy, read-only view of the pinned value
+    /// @return the value produced from `value`; must not be `null`
+    R map(MemorySegment value);
 }

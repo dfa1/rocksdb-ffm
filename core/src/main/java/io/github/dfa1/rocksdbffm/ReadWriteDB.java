@@ -13,10 +13,10 @@ import java.lang.foreign.MemorySegment;
 /// }
 /// ```
 public final class ReadWriteDB extends NativeDB
-		implements RocksDBReadOperations, RocksDBWriteOperations, RocksDBCompactionOperations, RocksDBMonitoringOperations,
-		RocksDBTracingOperations {
+        implements RocksDBReadOperations, RocksDBWriteOperations, RocksDBCompactionOperations, RocksDBMonitoringOperations,
+        RocksDBTracingOperations {
 
-	ReadWriteDB(MemorySegment ptr) {
-		super(ptr);
-	}
+    ReadWriteDB(MemorySegment ptr) {
+        super(ptr);
+    }
 }

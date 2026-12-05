@@ -1,47 +1,47 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
-	<modelVersion>4.0.0</modelVersion>
+    <modelVersion>4.0.0</modelVersion>
 
-	<parent>
-		<groupId>io.github.dfa1</groupId>
-		<artifactId>rocksdbffm</artifactId>
-		<version>0.21-SNAPSHOT</version>
-		<relativePath>../../pom.xml</relativePath>
-	</parent>
+    <parent>
+        <groupId>io.github.dfa1</groupId>
+        <artifactId>rocksdbffm</artifactId>
+        <version>0.21-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
 
-	<artifactId>rocksdbffm-native-windows-aarch64</artifactId>
-	<name>RocksDB FFM Native Windows aarch64</name>
-	<packaging>jar</packaging>
+    <artifactId>rocksdbffm-native-windows-aarch64</artifactId>
+    <name>RocksDB FFM Native Windows aarch64</name>
+    <packaging>jar</packaging>
 
-	<build>
-		<plugins>
-			<plugin>
-				<groupId>org.codehaus.mojo</groupId>
-				<artifactId>exec-maven-plugin</artifactId>
-				<executions>
-					<execution>
-						<id>build-rocksdb-native</id>
-						<phase>generate-resources</phase>
-						<goals>
-							<goal>exec</goal>
-						</goals>
-						<configuration>
-							<!-- See skip.native.* in the root pom.xml: skipped unless this host
-								 matches the classifier, or -Pall-natives is active. -->
-							<skip>${skip.native.windows-aarch64}</skip>
-							<!-- exec-maven-plugin cannot launch a .sh directly on native Windows
-								 (CreateProcess error=193); invoke it through bash (Git Bash on
-								 windows-latest runners) instead. -->
-							<executable>bash</executable>
-							<arguments>
-								<argument>${maven.multiModuleProjectDirectory}/scripts/build-rocksdb-windows.sh</argument>
-								<argument>${project.basedir}/src/main/resources</argument>
-								<argument>windows-aarch64</argument>
-							</arguments>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-		</plugins>
-	</build>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>build-rocksdb-native</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <!-- See skip.native.* in the root pom.xml: skipped unless this host
+                                 matches the classifier, or -Pall-natives is active. -->
+                            <skip>${skip.native.windows-aarch64}</skip>
+                            <!-- exec-maven-plugin cannot launch a .sh directly on native Windows
+                                 (CreateProcess error=193); invoke it through bash (Git Bash on
+                                 windows-latest runners) instead. -->
+                            <executable>bash</executable>
+                            <arguments>
+                                <argument>${maven.multiModuleProjectDirectory}/scripts/build-rocksdb-windows.sh</argument>
+                                <argument>${project.basedir}/src/main/resources</argument>
+                                <argument>windows-aarch64</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

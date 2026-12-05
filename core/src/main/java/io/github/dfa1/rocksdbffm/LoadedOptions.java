@@ -18,50 +18,50 @@ import java.util.NoSuchElementException;
 /// filters, listeners, loggers and other object-valued settings must be set again by the caller.
 public final class LoadedOptions implements AutoCloseable {
 
-	private final Options dbOptions;
-	private final List<ColumnFamilyDescriptor> columnFamilies;
+    private final Options dbOptions;
+    private final List<ColumnFamilyDescriptor> columnFamilies;
 
-	LoadedOptions(Options dbOptions, List<ColumnFamilyDescriptor> columnFamilies) {
-		this.dbOptions = dbOptions;
-		this.columnFamilies = List.copyOf(columnFamilies);
-	}
+    LoadedOptions(Options dbOptions, List<ColumnFamilyDescriptor> columnFamilies) {
+        this.dbOptions = dbOptions;
+        this.columnFamilies = List.copyOf(columnFamilies);
+    }
 
-	/// Returns the database-level options.
-	///
-	/// @return the options; owned by this object
-	public Options dbOptions() {
-		return dbOptions;
-	}
+    /// Returns the database-level options.
+    ///
+    /// @return the options; owned by this object
+    public Options dbOptions() {
+        return dbOptions;
+    }
 
-	/// Returns one descriptor per column family, each carrying that family's options.
-	///
-	/// @return the descriptors, in the order stored in the `OPTIONS` file; owned by this object
-	public List<ColumnFamilyDescriptor> columnFamilies() {
-		return columnFamilies;
-	}
+    /// Returns one descriptor per column family, each carrying that family's options.
+    ///
+    /// @return the descriptors, in the order stored in the `OPTIONS` file; owned by this object
+    public List<ColumnFamilyDescriptor> columnFamilies() {
+        return columnFamilies;
+    }
 
-	/// Returns the options of the column family called `name`, so object-valued settings
-	/// RocksDB cannot restore (merge operator, compaction filter, ...) can be set again before
-	/// the database is opened.
-	///
-	/// @param name column family name
-	/// @return the family's options; owned by this object, do not close
-	/// @throws NoSuchElementException if no column family has that name
-	public Options columnFamilyOptions(ColumnFamilyName name) {
-		for (ColumnFamilyDescriptor descriptor : columnFamilies) {
-			if (descriptor.name().equals(name)) {
-				return descriptor.options();
-			}
-		}
-		throw new NoSuchElementException("no column family named " + name);
-	}
+    /// Returns the options of the column family called `name`, so object-valued settings
+    /// RocksDB cannot restore (merge operator, compaction filter, ...) can be set again before
+    /// the database is opened.
+    ///
+    /// @param name column family name
+    /// @return the family's options; owned by this object, do not close
+    /// @throws NoSuchElementException if no column family has that name
+    public Options columnFamilyOptions(ColumnFamilyName name) {
+        for (ColumnFamilyDescriptor descriptor : columnFamilies) {
+            if (descriptor.name().equals(name)) {
+                return descriptor.options();
+            }
+        }
+        throw new NoSuchElementException("no column family named " + name);
+    }
 
-	/// Closes [#dbOptions()] and every column family's options.
-	@Override
-	public void close() {
-		dbOptions.close();
-		for (ColumnFamilyDescriptor descriptor : columnFamilies) {
-			descriptor.options().close();
-		}
-	}
+    /// Closes [#dbOptions()] and every column family's options.
+    @Override
+    public void close() {
+        dbOptions.close();
+        for (ColumnFamilyDescriptor descriptor : columnFamilies) {
+            descriptor.options().close();
+        }
+    }
 }

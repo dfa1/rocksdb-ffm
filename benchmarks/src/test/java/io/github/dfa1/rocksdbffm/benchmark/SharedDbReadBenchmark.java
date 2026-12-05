@@ -33,51 +33,51 @@ import java.util.concurrent.TimeUnit;
 @Fork(value = 1, jvmArgsPrepend = {"--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"})
 public class SharedDbReadBenchmark {
 
-	private ReadWriteDB db;
-	private Path dbPath;
+    private ReadWriteDB db;
+    private Path dbPath;
 
-	/// One key segment per thread: a confined arena cannot be shared.
-	@State(Scope.Thread)
-	public static class PerThread {
-		Arena arena;
-		MemorySegment key;
-		byte[] keyBytes;
+    /// One key segment per thread: a confined arena cannot be shared.
+    @State(Scope.Thread)
+    public static class PerThread {
+        Arena arena;
+        MemorySegment key;
+        byte[] keyBytes;
 
-		@Setup(Level.Trial)
-		public void setup() {
-			arena = Arena.ofConfined();
-			keyBytes = TestData.READ_KEY_BYTES.clone();
-			key = arena.allocateFrom(ValueLayout.JAVA_BYTE, keyBytes);
-		}
+        @Setup(Level.Trial)
+        public void setup() {
+            arena = Arena.ofConfined();
+            keyBytes = TestData.READ_KEY_BYTES.clone();
+            key = arena.allocateFrom(ValueLayout.JAVA_BYTE, keyBytes);
+        }
 
-		@TearDown(Level.Trial)
-		public void teardown() {
-			arena.close();
-		}
-	}
+        @TearDown(Level.Trial)
+        public void teardown() {
+            arena.close();
+        }
+    }
 
-	@Setup(Level.Trial)
-	public void setup() throws Exception {
-		dbPath = Files.createTempDirectory("bench-shared-");
-		try (Options createOptions = Options.newOptions().setCreateIfMissing(true)) {
-			db = RocksDB.openReadWrite(dbPath, createOptions);
-		}
-		db.put(TestData.READ_KEY_BYTES, TestData.READ_VALUE_BYTES);
-	}
+    @Setup(Level.Trial)
+    public void setup() throws Exception {
+        dbPath = Files.createTempDirectory("bench-shared-");
+        try (Options createOptions = Options.newOptions().setCreateIfMissing(true)) {
+            db = RocksDB.openReadWrite(dbPath, createOptions);
+        }
+        db.put(TestData.READ_KEY_BYTES, TestData.READ_VALUE_BYTES);
+    }
 
-	@TearDown(Level.Trial)
-	public void teardown() throws Exception {
-		db.close();
-		TestData.deleteDir(dbPath);
-	}
+    @TearDown(Level.Trial)
+    public void teardown() throws Exception {
+        db.close();
+        TestData.deleteDir(dbPath);
+    }
 
-	@Benchmark
-	public byte[] getByteArray(PerThread thread) {
-		return db.get(thread.keyBytes);
-	}
+    @Benchmark
+    public byte[] getByteArray(PerThread thread) {
+        return db.get(thread.keyBytes);
+    }
 
-	@Benchmark
-	public long getZeroCopy(PerThread thread) {
-		return db.get(thread.key, MemorySegment::byteSize);
-	}
+    @Benchmark
+    public long getZeroCopy(PerThread thread) {
+        return db.get(thread.key, MemorySegment::byteSize);
+    }
 }
