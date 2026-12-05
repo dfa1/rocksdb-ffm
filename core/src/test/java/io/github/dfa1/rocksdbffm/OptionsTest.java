@@ -612,11 +612,11 @@ class OptionsTest {
 
             // When
             var ttl = opts.getTtl();
-            var periodicCompactionSeconds = opts.getPeriodicCompactionSeconds();
+            var periodicCompaction = opts.getPeriodicCompaction();
 
             // Then
             assertThat(ttl).isNull();
-            assertThat(periodicCompactionSeconds).isNull();
+            assertThat(periodicCompaction).isNull();
         }
     }
 
@@ -635,13 +635,13 @@ class OptionsTest {
     }
 
     @Test
-    void setPeriodicCompactionSeconds_roundTrips() {
+    void setPeriodicCompaction_roundTrips() {
         // Given
         var expected = Duration.ofDays(14);
-        try (var opts = Options.newOptions().setPeriodicCompactionSeconds(expected)) {
+        try (var opts = Options.newOptions().setPeriodicCompaction(expected)) {
 
             // When
-            var result = opts.getPeriodicCompactionSeconds();
+            var result = opts.getPeriodicCompaction();
 
             // Then
             assertThat(result).isEqualTo(expected);
@@ -653,15 +653,15 @@ class OptionsTest {
         // Given
         try (var opts = Options.newOptions()
                 .setTtl(Duration.ZERO)
-                .setPeriodicCompactionSeconds(Duration.ZERO)) {
+                .setPeriodicCompaction(Duration.ZERO)) {
 
             // When
             var ttl = opts.getTtl();
-            var periodicCompactionSeconds = opts.getPeriodicCompactionSeconds();
+            var periodicCompaction = opts.getPeriodicCompaction();
 
             // Then
             assertThat(ttl).isEqualTo(Duration.ZERO);
-            assertThat(periodicCompactionSeconds).isEqualTo(Duration.ZERO);
+            assertThat(periodicCompaction).isEqualTo(Duration.ZERO);
         }
     }
 
@@ -670,16 +670,16 @@ class OptionsTest {
         // Given
         try (var opts = Options.newOptions()
                 .setTtl(Duration.ofDays(7))
-                .setPeriodicCompactionSeconds(Duration.ofDays(14))) {
+                .setPeriodicCompaction(Duration.ofDays(14))) {
 
             // When
-            opts.setTtl(null).setPeriodicCompactionSeconds(null);
+            opts.setTtl(null).setPeriodicCompaction(null);
             var ttl = opts.getTtl();
-            var periodicCompactionSeconds = opts.getPeriodicCompactionSeconds();
+            var periodicCompaction = opts.getPeriodicCompaction();
 
             // Then
             assertThat(ttl).isNull();
-            assertThat(periodicCompactionSeconds).isNull();
+            assertThat(periodicCompaction).isNull();
         }
     }
 
@@ -699,13 +699,13 @@ class OptionsTest {
     }
 
     @Test
-    void setPeriodicCompactionSeconds_rejectsNegativeAndFractionalSeconds() {
+    void setPeriodicCompaction_rejectsNegativeAndFractionalSeconds() {
         // Given
         try (var opts = Options.newOptions()) {
 
             // When
-            var negative = catchThrowable(() -> opts.setPeriodicCompactionSeconds(Duration.ofSeconds(-1)));
-            var fractional = catchThrowable(() -> opts.setPeriodicCompactionSeconds(Duration.ofMillis(1500)));
+            var negative = catchThrowable(() -> opts.setPeriodicCompaction(Duration.ofSeconds(-1)));
+            var fractional = catchThrowable(() -> opts.setPeriodicCompaction(Duration.ofMillis(1500)));
 
             // Then
             assertThat(negative).isInstanceOf(IllegalArgumentException.class);
