@@ -48,6 +48,14 @@ public final class IngestExternalFileOptions extends NativeObject {
     private static final MethodHandle MH_SET_FAIL_IF_NOT_BOTTOMMOST_LEVEL = NativeLibrary.downcall(
         "rocksdb_ingestexternalfileoptions_set_fail_if_not_bottommost_level", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE)
     );
+    /// `void rocksdb_ingestexternalfileoptions_set_reject_too_old_file(rocksdb_ingestexternalfileoptions_t* opt, unsigned char v);`
+    private static final MethodHandle MH_SET_REJECT_TOO_OLD_FILE = NativeLibrary.downcall(
+        "rocksdb_ingestexternalfileoptions_set_reject_too_old_file", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE)
+    );
+    /// `unsigned char rocksdb_ingestexternalfileoptions_get_reject_too_old_file(rocksdb_ingestexternalfileoptions_t* opt);`
+    private static final MethodHandle MH_GET_REJECT_TOO_OLD_FILE = NativeLibrary.downcall(
+        "rocksdb_ingestexternalfileoptions_get_reject_too_old_file", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS)
+    );
 
     /// Default options for [RocksDBWriteOperations#ingestExternalFile(java.util.List)]; immortal per
     /// [NativeObject#makeImmortal()]: never closed, and `close()` on it is a no-op.
@@ -121,6 +129,29 @@ public final class IngestExternalFileOptions extends NativeObject {
     public IngestExternalFileOptions setFailIfNotBottommostLevel(boolean failIfNotBottommostLevel) {
         NativeFields.setBoolean(MH_SET_FAIL_IF_NOT_BOTTOMMOST_LEVEL, ptr(), failIfNotBottommostLevel);
         return this;
+    }
+
+    /// If `true`, ingestion fails (and no files are ingested) if any file is already too old
+    /// for the column family to keep without recompaction or deletion.
+    ///
+    /// For leveled or universal compaction, a file is too old if its age (from the file's
+    /// recorded creation time) exceeds the effective `periodic_compaction_seconds`; for FIFO
+    /// compaction, if the age of its newest data exceeds `ttl`. Nothing is rejected when the
+    /// applicable threshold is `0` (disabled) or the file has no recorded creation time.
+    /// Default: `false`.
+    ///
+    /// @param rejectTooOldFile `true` to reject files that are already too old
+    /// @return `this` for chaining
+    public IngestExternalFileOptions setRejectTooOldFile(boolean rejectTooOldFile) {
+        NativeFields.setBoolean(MH_SET_REJECT_TOO_OLD_FILE, ptr(), rejectTooOldFile);
+        return this;
+    }
+
+    /// Returns whether ingestion rejects files that are already too old for the column family.
+    ///
+    /// @return `true` if too-old files are rejected during ingestion
+    public boolean isRejectTooOldFile() {
+        return NativeFields.getBoolean(MH_GET_REJECT_TOO_OLD_FILE, ptr());
     }
 
     @Override

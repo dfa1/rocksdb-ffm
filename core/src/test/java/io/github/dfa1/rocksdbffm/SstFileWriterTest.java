@@ -397,15 +397,48 @@ class SstFileWriterTest {
     }
 
     @Test
+    void ingestExternalFileOptions_rejectTooOldFile_defaultsToFalse() {
+        // Given
+        try (var opts = IngestExternalFileOptions.newIngestExternalFileOptions()) {
+            // When
+            boolean rejectTooOldFile = opts.isRejectTooOldFile();
+
+            // Then
+            assertThat(rejectTooOldFile).isFalse();
+        }
+    }
+
+    @Test
+    void ingestExternalFileOptions_rejectTooOldFile_roundTrips() {
+        // Given
+        try (var opts = IngestExternalFileOptions.newIngestExternalFileOptions()) {
+            // When
+            opts.setRejectTooOldFile(true);
+            boolean enabled = opts.isRejectTooOldFile();
+            opts.setRejectTooOldFile(false);
+            boolean disabled = opts.isRejectTooOldFile();
+
+            // Then
+            assertThat(enabled).isTrue();
+            assertThat(disabled).isFalse();
+        }
+    }
+
+    @Test
     void ingestExternalFileOptions_allSetters_chaining() {
-        // Given / When / Then — verify fluent API compiles and does not throw
+        // Given
+        // no prior setup required
+
+        // When
         try (var opts = IngestExternalFileOptions.newIngestExternalFileOptions()
                 .setMoveFiles(false)
                 .setSnapshotConsistency(true)
                 .setAllowGlobalSeqno(true)
                 .setAllowBlockingFlush(true)
                 .setIngestBehind(false)
-                .setFailIfNotBottommostLevel(false)) {
+                .setFailIfNotBottommostLevel(false)
+                .setRejectTooOldFile(false)) {
+            // Then
             assertThat(opts).isNotNull();
         }
     }
