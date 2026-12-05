@@ -99,7 +99,8 @@ final class RocksDBTracingOperationsBindings {
     }
 
     static void endTrace(RocksDBTracingOperations db) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_END_TRACE.invokeExact(db.dbPtr(), err);
@@ -107,7 +108,7 @@ final class RocksDBTracingOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("endTrace failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
@@ -133,7 +134,8 @@ final class RocksDBTracingOperationsBindings {
     }
 
     static void endIoTrace(RocksDBTracingOperations db) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_END_IO_TRACE.invokeExact(db.dbPtr(), err);
@@ -141,7 +143,7 @@ final class RocksDBTracingOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("endIoTrace failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
@@ -194,7 +196,8 @@ final class RocksDBTracingOperationsBindings {
     }
 
     static void endBlockCacheTrace(RocksDBTracingOperations db) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_END_BLOCK_CACHE_TRACE.invokeExact(db.dbPtr(), err);
@@ -202,7 +205,7 @@ final class RocksDBTracingOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("endBlockCacheTrace failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 }
