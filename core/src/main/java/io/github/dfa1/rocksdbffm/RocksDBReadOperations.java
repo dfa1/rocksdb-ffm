@@ -400,7 +400,7 @@ public interface RocksDBReadOperations {
     /// @param property the property to query
     /// @return the property value, or [Optional#empty()] if not supported
     default Optional<String> getProperty(ColumnFamilyHandle cf, Property property) {
-        return RocksDBReadOperationsBindings.getPropertyCf(dbPtr(), cf, property);
+        return RocksDBReadOperationsBindings.getPropertyCf((NativeDB) this, cf, property);
     }
 
     /// Returns the value of a numeric property scoped to `cf`, or [OptionalLong#empty()] if not supported.
@@ -409,6 +409,6 @@ public interface RocksDBReadOperations {
     /// @param property the property to query
     /// @return the numeric property value, or [OptionalLong#empty()] if not supported
     default OptionalLong getLongProperty(ColumnFamilyHandle cf, Property property) {
-        return RocksDBReadOperationsBindings.getLongPropertyCf(dbPtr(), cf, property);
+        return RocksDBReadOperationsBindings.getLongPropertyCf((NativeDB) this, cf, property);
     }
 }

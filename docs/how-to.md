@@ -846,6 +846,111 @@ long totalHits = openDbOptions.stream()
         .sum();
 ```
 
+## Publish metrics to Micrometer
+
+> **Beta:** meter names, tags and default sets may still change in a minor release.
+
+With the BOM imported (see [the tutorial](tutorial.md#2-add-the-dependencies)), add the module next
+to your native artifact. It brings `micrometer-core` along; if your application already has a
+Micrometer version (Spring Boot pins one), Maven uses that one:
+
+```xml
+<dependency>
+  <groupId>io.github.dfa1</groupId>
+  <artifactId>rocksdbffm-micrometer</artifactId>
+</dependency>
+```
+
+Bind one `RocksDBMetrics` per database. Meters read RocksDB only when the registry samples them;
+there is no background thread:
+
+```java
+try (var options = Options.newOptions().setCreateIfMissing(true).enableStatistics();
+     var db = RocksDB.openReadWrite(dbPath, options);
+     var metrics = RocksDBMetrics.builder(db)
+             .statistics(options)                      // tickers + histograms; omit for properties only
+             .tags(Tags.of("db", "users"))
+             .build()) {
+    metrics.bindTo(registry);
+    // ...
+}
+```
+
+Declare `metrics` after `db` so it closes first: `close()` removes the meters, and a meter read
+after the database closed reports `NaN` instead of throwing. Keep the `Options` open, and don't drop
+a bound column family, until then. Give each database its own tag: `bindTo` throws if a meter with
+the same name and tags is already registered. A `TransactionDB` can't be bound yet.
+
+### What gets published
+
+- Tickers become counters: `rocksdb.block.cache.hit`.
+- Histograms become RocksDB-computed percentile gauges, `rocksdb.db.get.percentile{phi=0.99}`, plus
+  `.max`, `.count` and `.sum`. They are cumulative since the database was opened, in RocksDB's units
+  (microseconds for latencies): the C API exposes no buckets for Micrometer to aggregate.
+- Numeric properties become gauges: `rocksdb.estimate-num-keys`.
+
+On a Prometheus registry the same meters read:
+
+```
+rocksdb_block_cache_hit_total{db="users"} 1234
+rocksdb_db_get_percentile{db="users",phi="0.99"} 12.0
+rocksdb_db_get_count_total{db="users"} 1
+rocksdb_estimate_num_keys{db="users"} 1
+```
+
+### Statistics or properties only
+
+Statistics are not free: `enableStatistics()` adds a few percent to every read and write. Properties
+cost nothing until a scrape reads them. Leave out `.statistics(options)` to publish properties only;
+passing `Options` without `enableStatistics()` fails in `build()` rather than publishing zeros.
+
+### Choose what to publish
+
+The defaults are `RocksDBMetrics.DEFAULT_TICKERS`, `DEFAULT_HISTOGRAMS` and `DEFAULT_PROPERTIES`.
+Each setter replaces its set. `columnFamilies(...)` publishes one gauge per column family, tagged
+`cf`, for the per-column-family properties; database-wide ones (running compactions, snapshots,
+write stops) stay a single gauge without `cf`. Use the same choice for every database bound to one
+registry, since a name can't carry different tag keys:
+
+```java
+var metrics = RocksDBMetrics.builder(db)
+        .statistics(options)
+        .tickers(Set.of(TickerType.BLOCK_CACHE_HIT, TickerType.BLOCK_CACHE_MISS))
+        .histograms(Set.of(HistogramType.DB_GET))
+        .properties(Set.of(Property.ESTIMATE_NUM_KEYS, Property.LIVE_SST_FILES_SIZE))
+        .columnFamilies(List.copyOf(db.getColumnFamilies().values()))
+        .build();
+```
+
+### Spring Boot
+
+Boot binds every `MeterBinder` bean to its registry, and destroys beans in reverse dependency order,
+so the binder closes before the database and the database before its options:
+
+```java
+@Configuration
+class RocksConfig {
+
+    @Bean(destroyMethod = "close")
+    Options rocksOptions() {
+        return Options.newOptions().setCreateIfMissing(true).enableStatistics();
+    }
+
+    @Bean(destroyMethod = "close")
+    ReadWriteDB usersDb(Options rocksOptions) {
+        return RocksDB.openReadWrite(Path.of("/data/users"), rocksOptions);
+    }
+
+    @Bean(destroyMethod = "close")
+    RocksDBMetrics usersDbMetrics(ReadWriteDB usersDb, Options rocksOptions) {
+        return RocksDBMetrics.builder(usersDb)
+                .statistics(rocksOptions)
+                .tags(Tags.of("db", "users"))
+                .build();
+    }
+}
+```
+
 ## Inspect a database with ldb and sst_dump
 
 `ldb` (offline database inspection/admin) and `sst_dump` (single SST file inspection) are RocksDB's

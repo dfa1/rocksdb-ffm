@@ -384,30 +384,36 @@ final class RocksDBReadOperationsBindings {
         }
     }
 
-    static Optional<String> getPropertyCf(MemorySegment db, ColumnFamilyHandle cf,
+    static Optional<String> getPropertyCf(NativeDB db, ColumnFamilyHandle cf,
                                            Property property) {
+        db.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment propSeg = arena.allocateFrom(property.propertyName());
             MemorySegment result = (MemorySegment) MH_PROPERTY_VALUE_CF.invokeExact(
-                    db, cf.ptr(), propSeg);
+                    db.dbPtr(), cf.ptr(), propSeg);
             return NativeCalls.toOptionalString(result);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("getProperty failed", t);
+        } finally {
+            db.exit();
         }
     }
 
-    static OptionalLong getLongPropertyCf(MemorySegment db, ColumnFamilyHandle cf,
+    static OptionalLong getLongPropertyCf(NativeDB db, ColumnFamilyHandle cf,
                                           Property property) {
+        db.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment propSeg = arena.allocateFrom(property.propertyName());
             MemorySegment out = arena.allocate(ValueLayout.JAVA_LONG);
-            int rc = (int) MH_PROPERTY_INT_CF.invokeExact(db, cf.ptr(), propSeg, out);
+            int rc = (int) MH_PROPERTY_INT_CF.invokeExact(db.dbPtr(), cf.ptr(), propSeg, out);
             if (rc != 0) {
                 return OptionalLong.empty();
             }
             return OptionalLong.of(out.get(ValueLayout.JAVA_LONG, 0));
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("getLongProperty failed", t);
+        } finally {
+            db.exit();
         }
     }
 }

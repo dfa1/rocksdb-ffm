@@ -1041,7 +1041,7 @@ public final class TransactionDB extends NativeDBWithBaseDB
     /// @param property the property to query
     /// @return the property value, or empty if not supported
     public Optional<String> getProperty(ColumnFamilyHandle cf, Property property) {
-        return RocksDBReadOperationsBindings.getPropertyCf(dbPtr(), cf, property);
+        return RocksDBReadOperationsBindings.getPropertyCf(this, cf, property);
     }
 
     /// Returns the value of a numeric property for `cf`, or [OptionalLong#empty()] if not supported.
@@ -1050,7 +1050,7 @@ public final class TransactionDB extends NativeDBWithBaseDB
     /// @param property the property to query
     /// @return the numeric property value, or empty if not supported
     public OptionalLong getLongProperty(ColumnFamilyHandle cf, Property property) {
-        return RocksDBReadOperationsBindings.getLongPropertyCf(dbPtr(), cf, property);
+        return RocksDBReadOperationsBindings.getLongPropertyCf(this, cf, property);
     }
 
     // -----------------------------------------------------------------------
