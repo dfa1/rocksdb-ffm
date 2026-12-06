@@ -6,6 +6,8 @@ import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.time.temporal.ChronoUnit;
 
 /// FFM wrapper for `rocksdb_transaction_options_t` — per-transaction settings passed to
 /// [TransactionDB#beginTransaction]. Database-wide settings (lock manager sizing, write
@@ -246,7 +248,7 @@ public final class TransactionOptions extends NativeObject {
         if (deadlockTimeoutUs.isNegative()) {
             throw new IllegalArgumentException("deadlockTimeoutUs must not be negative: " + deadlockTimeoutUs);
         }
-        NativeFields.setLong(MH_SET_DEADLOCK_TIMEOUT_US, ptr(), deadlockTimeoutUs.toNanos() / 1_000L);
+        NativeFields.setLong(MH_SET_DEADLOCK_TIMEOUT_US, ptr(), TimeUnit.MICROSECONDS.convert(deadlockTimeoutUs));
         return this;
     }
 
@@ -254,7 +256,7 @@ public final class TransactionOptions extends NativeObject {
     ///
     /// @return deadlock detection timeout, at microsecond resolution
     public Duration getDeadlockTimeoutUs() {
-        return Duration.ofNanos(NativeFields.getLong(MH_GET_DEADLOCK_TIMEOUT_US, ptr()) * 1_000L);
+        return Duration.of(NativeFields.getLong(MH_GET_DEADLOCK_TIMEOUT_US, ptr()), ChronoUnit.MICROS);
     }
 
     /// Duration after which this transaction, if it has not been committed, is considered
