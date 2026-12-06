@@ -8,6 +8,7 @@ import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class BackgroundJobsTest {
 
@@ -236,6 +237,61 @@ class BackgroundJobsTest {
 
             // Then
             assertThat(opts.getTimeout()).isEqualTo(Duration.ofSeconds(10));
+        }
+    }
+
+    @Test
+    void waitForCompactOptions_timeout_null_throwsNullPointerException() {
+        // Given
+        try (var opts = WaitForCompactOptions.create()) {
+
+            // When
+            var thrown = catchThrowable(() -> opts.setTimeout(null));
+
+            // Then
+            assertThat(thrown).isInstanceOf(NullPointerException.class);
+        }
+    }
+
+    @Test
+    void waitForCompactOptions_timeout_negative_throwsIllegalArgumentException() {
+        // Given
+        try (var opts = WaitForCompactOptions.create()) {
+
+            // When
+            var thrown = catchThrowable(() -> opts.setTimeout(Duration.ofSeconds(-1)));
+
+            // Then
+            assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void waitForCompactOptions_timeout_hugeDuration_roundTrips() {
+        // Given
+        var huge = Duration.ofDays(365L * 1000);
+        try (var opts = WaitForCompactOptions.create()) {
+
+            // When
+            opts.setTimeout(huge);
+            var result = opts.getTimeout();
+
+            // Then
+            assertThat(result).isEqualTo(huge);
+        }
+    }
+
+    @Test
+    void waitForCompactOptions_timeout_zero_roundTrips() {
+        // Given
+        try (var opts = WaitForCompactOptions.create().setTimeout(Duration.ofSeconds(10))) {
+
+            // When
+            opts.setTimeout(Duration.ZERO);
+            var result = opts.getTimeout();
+
+            // Then
+            assertThat(result).isEqualTo(Duration.ZERO);
         }
     }
 

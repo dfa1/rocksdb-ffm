@@ -6,6 +6,7 @@ import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 /// FFM wrapper for `rocksdb_ratelimiter_t`.
 ///
@@ -88,7 +89,7 @@ public final class RateLimiter extends NativeObject {
         requireValid(refillPeriod, fairness);
         try {
             MemorySegment ptr = (MemorySegment) MH_CREATE.invokeExact(
-                    rateBytesPerSec.toBytes(), refillPeriod.toNanos() / 1_000L, fairness);
+                    rateBytesPerSec.toBytes(), TimeUnit.MICROSECONDS.convert(refillPeriod), fairness);
             return new RateLimiter(ptr);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("RateLimiter create failed", t);
@@ -111,7 +112,7 @@ public final class RateLimiter extends NativeObject {
         requireValid(refillPeriod, fairness);
         try {
             MemorySegment ptr = (MemorySegment) MH_CREATE_AUTO_TUNED.invokeExact(
-                    rateBytesPerSec.toBytes(), refillPeriod.toNanos() / 1_000L, fairness);
+                    rateBytesPerSec.toBytes(), TimeUnit.MICROSECONDS.convert(refillPeriod), fairness);
             return new RateLimiter(ptr);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("RateLimiter createAutoTuned failed", t);
@@ -145,7 +146,7 @@ public final class RateLimiter extends NativeObject {
         requireValid(refillPeriod, fairness);
         try {
             MemorySegment ptr = (MemorySegment) MH_CREATE_WITH_MODE.invokeExact(
-                    rateBytesPerSec.toBytes(), refillPeriod.toNanos() / 1_000L, fairness,
+                    rateBytesPerSec.toBytes(), TimeUnit.MICROSECONDS.convert(refillPeriod), fairness,
                     mode.value, NativeCalls.toByte(autoTuned));
             return new RateLimiter(ptr);
         } catch (Throwable t) {
