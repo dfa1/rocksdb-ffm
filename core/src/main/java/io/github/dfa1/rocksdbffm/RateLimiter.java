@@ -6,6 +6,7 @@ import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 /// FFM wrapper for `rocksdb_ratelimiter_t`.
 ///
@@ -75,7 +76,7 @@ public final class RateLimiter extends NativeObject {
     /// RocksDB documents no special meaning for a negative refill period, so this does not
     /// accept `null`.
     ///
-    /// @param rateBytesPerSec maximum I/O rate in bytes per second
+    /// @param rateBytesPerSefirstc maximum I/O rate in bytes per second
     /// @param refillPeriod    refill interval, at microsecond resolution (default 100 ms)
     /// @param fairness        RateLimiter will allow at most 1 / fairness high-priority
     ///                        requests to wait when there are low-priority requests in flight (default 10)
@@ -86,7 +87,7 @@ public final class RateLimiter extends NativeObject {
         requireValidRefillPeriod(refillPeriod);
         try {
             MemorySegment ptr = (MemorySegment) MH_CREATE.invokeExact(
-                    rateBytesPerSec.toBytes(), refillPeriod.toNanos() / 1_000L, fairness);
+                    rateBytesPerSec.toBytes(), TimeUnit.MICROSECONDS.convert(refillPeriod), fairness);
             return new RateLimiter(ptr);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("RateLimiter create failed", t);
@@ -109,7 +110,7 @@ public final class RateLimiter extends NativeObject {
         requireValidRefillPeriod(refillPeriod);
         try {
             MemorySegment ptr = (MemorySegment) MH_CREATE_AUTO_TUNED.invokeExact(
-                    rateBytesPerSec.toBytes(), refillPeriod.toNanos() / 1_000L, fairness);
+                    rateBytesPerSec.toBytes(), TimeUnit.MICROSECONDS.convert(refillPeriod), fairness);
             return new RateLimiter(ptr);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("RateLimiter createAutoTuned failed", t);
@@ -143,7 +144,7 @@ public final class RateLimiter extends NativeObject {
         requireValidRefillPeriod(refillPeriod);
         try {
             MemorySegment ptr = (MemorySegment) MH_CREATE_WITH_MODE.invokeExact(
-                    rateBytesPerSec.toBytes(), refillPeriod.toNanos() / 1_000L, fairness,
+                    rateBytesPerSec.toBytes(), TimeUnit.MICROSECONDS.convert(refillPeriod), fairness,
                     mode.value, NativeCalls.toByte(autoTuned));
             return new RateLimiter(ptr);
         } catch (Throwable t) {

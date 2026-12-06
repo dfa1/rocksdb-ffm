@@ -5,6 +5,9 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.time.temporal.ChronoUnit;
 
 /// Options controlling the behavior of [ReadWriteDB#waitForCompact].
 ///
@@ -130,8 +133,14 @@ public final class WaitForCompactOptions extends NativeObject {
     ///
     /// @param timeout maximum wait duration; [Duration#ZERO] disables the timeout
     /// @return `this` for chaining
+    /// @throws NullPointerException     if `timeout` is `null`
+    /// @throws IllegalArgumentException if `timeout` is negative
     public WaitForCompactOptions setTimeout(Duration timeout) {
-        NativeFields.setLong(MH_SET_TIMEOUT, ptr(), timeout.toNanos() / 1_000L);
+        Objects.requireNonNull(timeout, "timeout must not be null");
+        if (timeout.isNegative()) {
+            throw new IllegalArgumentException("timeout must not be negative: " + timeout);
+        }
+        NativeFields.setLong(MH_SET_TIMEOUT, ptr(), TimeUnit.MICROSECONDS.convert(timeout));
         return this;
     }
 
@@ -139,7 +148,7 @@ public final class WaitForCompactOptions extends NativeObject {
     ///
     /// @return configured timeout duration
     public Duration getTimeout() {
-        return Duration.ofNanos(NativeFields.getLong(MH_GET_TIMEOUT, ptr()) * 1000L);
+        return Duration.of(NativeFields.getLong(MH_GET_TIMEOUT, ptr()), ChronoUnit.MICROS);
     }
 
     @Override
