@@ -76,7 +76,7 @@ public final class RateLimiter extends NativeObject {
     /// RocksDB documents no special meaning for a negative refill period, so this does not
     /// accept `null`.
     ///
-    /// @param rateBytesPerSefirstc maximum I/O rate in bytes per second
+    /// @param rateBytesPerSec maximum I/O rate in bytes per second
     /// @param refillPeriod    refill interval, at microsecond resolution (default 100 ms)
     /// @param fairness        RateLimiter will allow at most 1 / fairness high-priority
     ///                        requests to wait when there are low-priority requests in flight (default 10)
