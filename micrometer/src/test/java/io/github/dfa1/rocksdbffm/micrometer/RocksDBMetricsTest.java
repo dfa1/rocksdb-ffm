@@ -2,10 +2,12 @@ package io.github.dfa1.rocksdbffm.micrometer;
 
 import io.github.dfa1.rocksdbffm.ColumnFamilyDescriptor;
 import io.github.dfa1.rocksdbffm.ColumnFamilyName;
+import io.github.dfa1.rocksdbffm.HistogramType;
 import io.github.dfa1.rocksdbffm.Options;
 import io.github.dfa1.rocksdbffm.Property;
 import io.github.dfa1.rocksdbffm.ReadWriteDB;
 import io.github.dfa1.rocksdbffm.RocksDB;
+import io.github.dfa1.rocksdbffm.TickerType;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
@@ -213,6 +215,48 @@ class RocksDBMetricsTest {
 
             // Then
             thrown.isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void customTickerSetReplacesTheDefaults(@TempDir Path dir) {
+        // Given
+        var registry = new SimpleMeterRegistry();
+        try (var options = Options.newOptions().setCreateIfMissing(true).enableStatistics();
+             ReadWriteDB db = RocksDB.openReadWrite(dir, options);
+             var metrics = RocksDBMetrics.builder(db).statistics(options)
+                     .tickers(Set.of(TickerType.NUMBER_KEYS_WRITTEN)).build()) {
+            metrics.bindTo(registry);
+            db.put(bytes("k"), bytes("v"));
+
+            // When
+            double keysWritten = registry.get("rocksdb.number.keys.written").functionCounter().count();
+
+            // Then
+            assertThat(keysWritten).isEqualTo(1);
+            assertThat(registry.find("rocksdb.block.cache.hit").meter()).isNull();
+        }
+    }
+
+    @Test
+    void histogramMaxAndSumMetersReportValues(@TempDir Path dir) {
+        // Given
+        var registry = new SimpleMeterRegistry();
+        try (var options = Options.newOptions().setCreateIfMissing(true).enableStatistics();
+             ReadWriteDB db = RocksDB.openReadWrite(dir, options);
+             var metrics = RocksDBMetrics.builder(db).statistics(options)
+                     .histograms(Set.of(HistogramType.DB_GET)).build()) {
+            metrics.bindTo(registry);
+            db.put(bytes("k"), bytes("v"));
+            db.get(bytes("k"));
+
+            // When
+            double max = registry.get("rocksdb.db.get.max").gauge().value();
+            double sum = registry.get("rocksdb.db.get.sum").functionCounter().count();
+
+            // Then
+            assertThat(max).isNotNegative();
+            assertThat(sum).isNotNegative();
         }
     }
 }
