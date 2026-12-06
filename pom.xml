@@ -89,6 +89,7 @@
              report and the aggregate are needed side by side, covering disjoint classes. -->
         <sonar.coverage.jacoco.xmlReportPaths>
             ${maven.multiModuleProjectDirectory}/core/target/site/jacoco/jacoco.xml,
+            ${maven.multiModuleProjectDirectory}/micrometer/target/site/jacoco/jacoco.xml,
             ${maven.multiModuleProjectDirectory}/integration-tests/target/site/jacoco-aggregate/jacoco.xml,
             ${maven.multiModuleProjectDirectory}/tools/ldb/target/site/jacoco/jacoco.xml,
             ${maven.multiModuleProjectDirectory}/tools/ldb/target/site/jacoco-aggregate/jacoco.xml,
