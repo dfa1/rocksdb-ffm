@@ -58,6 +58,9 @@ Cloned without `--recurse-submodules`? Run `git submodule update --init --recurs
 
 ## Making a change
 
+- One commit per logical change: a bug fix, a feature, a refactor or a docs update each get their own commit.
+  Follow-ups on an open PR (review feedback, fixes, typos) are squashed into the commit they amend, not
+  pushed as extra "address review" commits.
 - Code is indented with **4 spaces**, never tabs (checkstyle fails the build on any tab); American English everywhere.
 - Every non-static field is initialized in the constructor, not at its declaration (`static final` constants excepted).
 - Every class wrapping a native pointer extends `NativeObject`; no public constructors, use static
