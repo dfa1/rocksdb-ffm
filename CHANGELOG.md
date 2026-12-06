@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21] — 2026-12-06
+
+Micrometer metrics in a new `rocksdbffm-micrometer` module, option setters that reject values that crashed or hung the JVM, and three new options from contributors.
+
+### Added
+
+- `rocksdbffm-micrometer` (beta): `RocksDBMetrics` publishes RocksDB statistics and properties to a Micrometer `MeterRegistry` ([#379](https://github.com/dfa1/rocksdb-ffm/pull/379))
+- `Options.setTtl` and `setPeriodicCompaction`: recompact files older than a `Duration` ([#378](https://github.com/dfa1/rocksdb-ffm/pull/378), closes [#373](https://github.com/dfa1/rocksdb-ffm/issues/373)) — thanks [@NginxL](https://github.com/NginxL)
+- `setRejectTooOldFile` on `IngestExternalFileOptions` and `ImportColumnFamilyOptions` ([#384](https://github.com/dfa1/rocksdb-ffm/pull/384), closes [#371](https://github.com/dfa1/rocksdb-ffm/issues/371)) — thanks [@rohan-bhambare-049](https://github.com/rohan-bhambare-049)
+- `CompactOptions.setSkipMissingBlobFiles` ([#383](https://github.com/dfa1/rocksdb-ffm/pull/383), closes [#372](https://github.com/dfa1/rocksdb-ffm/issues/372)) — thanks [@Jennydou517](https://github.com/Jennydou517)
+
 ### Changed
 
 - **Breaking:** `CuckooTableOptions.setHashTableRatio` takes a `Ratio` instead of a `double` ([#398](https://github.com/dfa1/rocksdb-ffm/pull/398))
