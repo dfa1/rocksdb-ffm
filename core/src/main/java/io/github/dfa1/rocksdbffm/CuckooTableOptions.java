@@ -13,7 +13,7 @@ import java.lang.invoke.MethodHandle;
 /// attached, RocksDB copies the underlying struct by value.
 ///
 /// ```
-/// try (var cuckoo = CuckooTableOptions.newCuckooTableOptions().setHashTableRatio(0.75);
+/// try (var cuckoo = CuckooTableOptions.newCuckooTableOptions().setHashTableRatio(Ratio.of(0.75));
 ///      var opts = Options.newOptions()
 ///          .setCreateIfMissing(true)
 ///          .setTableFormatConfig(cuckoo)) {
@@ -91,18 +91,23 @@ public final class CuckooTableOptions extends NativeObject {
     /// Determines hash table utilization. Smaller values result in larger hash tables with
     /// fewer collisions. Default: `0.9`.
     ///
-    /// @param ratio hash table utilization ratio
+    /// @param ratio hash table utilization ratio, in `(0, 1]`
     /// @return `this` for chaining
-    public CuckooTableOptions setHashTableRatio(double ratio) {
-        NativeFields.setDouble(MH_SET_HASH_TABLE_RATIO, ptr(), ratio);
+    /// @throws IllegalArgumentException if `ratio` is [Ratio#ZERO]
+    public CuckooTableOptions setHashTableRatio(Ratio ratio) {
+        if (ratio.toDouble() == 0.0) { // also catches Ratio.of(-0.0)
+            // the table builder divides by the ratio when sizing the hash table
+            throw new IllegalArgumentException("hashTableRatio must be greater than zero");
+        }
+        NativeFields.setDouble(MH_SET_HASH_TABLE_RATIO, ptr(), ratio.toDouble());
         return this;
     }
 
     /// Returns the configured hash table utilization ratio.
     ///
     /// @return current hash table utilization ratio
-    public double getHashTableRatio() {
-        return NativeFields.getDouble(MH_GET_HASH_TABLE_RATIO, ptr());
+    public Ratio getHashTableRatio() {
+        return Ratio.of(NativeFields.getDouble(MH_GET_HASH_TABLE_RATIO, ptr()));
     }
 
     /// Depth to search for a path to displace elements on collision while building the table.

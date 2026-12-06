@@ -1,10 +1,12 @@
 package io.github.dfa1.rocksdbffm;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import static org.assertj.core.api.Assertions.catchThrowable;
 
@@ -95,6 +97,32 @@ class OptionsTest {
     }
 
     @Test
+    void setNumLevels_rejectsZero() {
+        // Given
+        try (var sut = Options.newOptions()) {
+
+            // When
+            ThrowingCallable action = () -> sut.setNumLevels(0);
+
+            // Then
+            assertThatThrownBy(action).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void setLevel0StopWritesTrigger_rejectsZero() {
+        // Given
+        try (var sut = Options.newOptions()) {
+
+            // When
+            ThrowingCallable action = () -> sut.setLevel0StopWritesTrigger(0);
+
+            // Then
+            assertThatThrownBy(action).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void setNumLevels_roundTrips() {
         // Given
         try (var opts = Options.newOptions().setNumLevels(3)) {
@@ -143,6 +171,32 @@ class OptionsTest {
 
             // Then
             assertThat(result).isEqualTo(MemorySize.ofMB(8));
+        }
+    }
+
+    @Test
+    void setTargetFileSizeBase_rejectsZero() {
+        // Given
+        try (var opts = Options.newOptions()) {
+
+            // When
+            ThrowingCallable action = () -> opts.setTargetFileSizeBase(MemorySize.ZERO);
+
+            // Then
+            assertThatThrownBy(action).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void setMaxBytesForLevelBase_rejectsZero() {
+        // Given
+        try (var opts = Options.newOptions()) {
+
+            // When
+            ThrowingCallable action = () -> opts.setMaxBytesForLevelBase(MemorySize.ZERO);
+
+            // Then
+            assertThatThrownBy(action).isInstanceOf(IllegalArgumentException.class);
         }
     }
 

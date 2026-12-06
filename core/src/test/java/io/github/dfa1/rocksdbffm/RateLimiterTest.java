@@ -9,6 +9,7 @@ import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RateLimiterTest {
 
@@ -122,5 +123,39 @@ class RateLimiterTest {
 
         // Then — closing twice must not crash the JVM
         assertThatCode(secondClose).doesNotThrowAnyException();
+    }
+
+    @Test
+    void create_rejectsZeroRefillPeriod() {
+        // Given
+
+        // When
+        ThrowingCallable action = () -> RateLimiter.create(MemorySize.ofMB(1), Duration.ZERO, 10);
+
+        // Then
+        assertThatThrownBy(action).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void createAutoTuned_rejectsSubMicrosecondRefillPeriod() {
+        // Given -- RocksDB takes whole microseconds, so 999 ns truncates to zero
+
+        // When
+        ThrowingCallable action = () -> RateLimiter.createAutoTuned(MemorySize.ofMB(1), Duration.ofNanos(999), 10);
+
+        // Then
+        assertThatThrownBy(action).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void createWithMode_rejectsZeroFairness() {
+        // Given
+
+        // When
+        ThrowingCallable action = () -> RateLimiter.createWithMode(
+                MemorySize.ofMB(1), Duration.ofMillis(100), 0, RateLimiter.Mode.ALL_IO, false);
+
+        // Then
+        assertThatThrownBy(action).isInstanceOf(IllegalArgumentException.class);
     }
 }

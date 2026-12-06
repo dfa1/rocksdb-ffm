@@ -1,10 +1,12 @@
 package io.github.dfa1.rocksdbffm;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TransactionDBOptionsTest {
 
@@ -31,6 +33,19 @@ class TransactionDBOptionsTest {
 
             // Then
             assertThat(sut.getMaxNumDeadlocks()).isEqualTo(10);
+        }
+    }
+
+    @Test
+    void setNumStripes_rejectsNegative() {
+        // Given
+        try (var sut = TransactionDBOptions.newTransactionDBOptions()) {
+
+            // When
+            ThrowingCallable action = () -> sut.setNumStripes(-1);
+
+            // Then
+            assertThatThrownBy(action).isInstanceOf(IllegalArgumentException.class);
         }
     }
 

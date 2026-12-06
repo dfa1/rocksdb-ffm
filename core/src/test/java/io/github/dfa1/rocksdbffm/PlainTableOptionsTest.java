@@ -1,11 +1,13 @@
 package io.github.dfa1.rocksdbffm;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PlainTableOptionsTest {
 
@@ -45,6 +47,30 @@ class PlainTableOptionsTest {
         assertThat(options.getEncodingType()).isEqualTo(PlainTableOptions.EncodingType.PLAIN);
         assertThat(options.isFullScanMode()).isFalse();
         assertThat(options.isStoreIndexInFile()).isFalse();
+    }
+
+    @Test
+    void setUserKeyLength_rejectsNegative() {
+        // Given
+        var sut = PlainTableOptions.newPlainTableOptions();
+
+        // When
+        ThrowingCallable action = () -> sut.setUserKeyLength(-1);
+
+        // Then
+        assertThatThrownBy(action).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void setBloomBitsPerKey_rejectsNegative() {
+        // Given
+        var sut = PlainTableOptions.newPlainTableOptions();
+
+        // When
+        ThrowingCallable action = () -> sut.setBloomBitsPerKey(-1);
+
+        // Then
+        assertThatThrownBy(action).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
