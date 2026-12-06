@@ -304,7 +304,7 @@ point lookups (no range scans), attached via `Options.setTableFormatConfig(Cucko
 
 | Method                     | Type      | Default |
 |:---------------------------|:----------|:--------|
-| `setHashTableRatio`        | `double`  | `0.9`   |
+| `setHashTableRatio`        | `Ratio`   | `0.9`   |
 | `setMaxSearchDepth`        | `int`     | `100`   |
 | `setCuckooBlockSize`       | `int`     | `5`     |
 | `setIdentityAsFirstHash`   | `boolean` | `false` |

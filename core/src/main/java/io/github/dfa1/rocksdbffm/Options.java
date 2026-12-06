@@ -1062,9 +1062,13 @@ public final class Options extends NativeObject {
 
     /// Number of levels in the LSM tree for this column family. Default: 7.
     ///
-    /// @param numLevels number of levels
+    /// @param numLevels number of levels, at least 1
     /// @return `this` for chaining
+    /// @throws IllegalArgumentException if `numLevels` is less than 1
     public Options setNumLevels(int numLevels) {
+        if (numLevels < 1) {
+            throw new IllegalArgumentException("numLevels must be at least 1: " + numLevels);
+        }
         NativeFields.setInt(MH_SET_NUM_LEVELS, ptr(), numLevels);
         return this;
     }
@@ -1138,9 +1142,15 @@ public final class Options extends NativeObject {
     /// entirely until compaction brings the count back down -- the write-stall "stop" condition
     /// reported via [EventNotifier#onStallConditionsChanged]. Default: 36.
     ///
-    /// @param numFiles number of level-0 files that stops writes
+    /// @param numFiles number of level-0 files that stops writes, at least 1
     /// @return `this` for chaining
+    /// @throws IllegalArgumentException if `numFiles` is less than 1
     public Options setLevel0StopWritesTrigger(int numFiles) {
+        if (numFiles < 1) {
+            // unlike the compaction and slowdown triggers, a stop trigger below 1 has no documented
+            // meaning: paired with negative ones, RocksDB keeps it and stops every write forever
+            throw new IllegalArgumentException("level0StopWritesTrigger must be at least 1: " + numFiles);
+        }
         NativeFields.setInt(MH_SET_LEVEL0_STOP_WRITES_TRIGGER, ptr(), numFiles);
         return this;
     }
@@ -1174,7 +1184,9 @@ public final class Options extends NativeObject {
     ///
     /// @param size target SST file size at level 1
     /// @return `this` for chaining
+    /// @throws IllegalArgumentException if `size` is zero
     public Options setTargetFileSizeBase(MemorySize size) {
+        requirePositive("targetFileSizeBase", size);
         NativeFields.setMemorySize(MH_SET_TARGET_FILE_SIZE_BASE, ptr(), size);
         return this;
     }
@@ -1191,7 +1203,9 @@ public final class Options extends NativeObject {
     ///
     /// @param size target total size for level 1
     /// @return `this` for chaining
+    /// @throws IllegalArgumentException if `size` is zero
     public Options setMaxBytesForLevelBase(MemorySize size) {
+        requirePositive("maxBytesForLevelBase", size);
         NativeFields.setMemorySize(MH_SET_MAX_BYTES_FOR_LEVEL_BASE, ptr(), size);
         return this;
     }
@@ -2227,5 +2241,12 @@ public final class Options extends NativeObject {
     @Override
     protected void tryClose(MemorySegment ptr) throws Throwable {
         MH_DESTROY.invokeExact(ptr);
+    }
+
+    private static void requirePositive(String field, MemorySize size) {
+        if (size.equals(MemorySize.ZERO)) {
+            // zero makes RocksDB's level sizing loop forever on the first flush
+            throw new IllegalArgumentException(field + " must be positive: " + size);
+        }
     }
 }

@@ -40,6 +40,8 @@ public final class RateLimiter extends NativeObject {
         }
     }
 
+    private static final Duration MIN_REFILL_PERIOD = Duration.ofNanos(1_000L);
+
     /// `rocksdb_ratelimiter_t* rocksdb_ratelimiter_create(int64_t rate_bytes_per_sec, int64_t refill_period_us, int32_t fairness);`
     private static final MethodHandle MH_CREATE = NativeLibrary.downcall(
         "rocksdb_ratelimiter_create", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT)
@@ -81,9 +83,9 @@ public final class RateLimiter extends NativeObject {
     ///                        requests to wait when there are low-priority requests in flight (default 10)
     /// @return a new [RateLimiter]; caller must close it
     /// @throws NullPointerException     if `refillPeriod` is `null`
-    /// @throws IllegalArgumentException if `refillPeriod` is negative
+    /// @throws IllegalArgumentException if `refillPeriod` is shorter than 1 microsecond or `fairness` is less than 1
     public static RateLimiter create(MemorySize rateBytesPerSec, Duration refillPeriod, int fairness) {
-        requireValidRefillPeriod(refillPeriod);
+        requireValid(refillPeriod, fairness);
         try {
             MemorySegment ptr = (MemorySegment) MH_CREATE.invokeExact(
                     rateBytesPerSec.toBytes(), refillPeriod.toNanos() / 1_000L, fairness);
@@ -104,9 +106,9 @@ public final class RateLimiter extends NativeObject {
     /// @param fairness        see [#create(MemorySize, Duration, int)] (default 10)
     /// @return a new auto-tuned [RateLimiter]; caller must close it
     /// @throws NullPointerException     if `refillPeriod` is `null`
-    /// @throws IllegalArgumentException if `refillPeriod` is negative
+    /// @throws IllegalArgumentException if `refillPeriod` is shorter than 1 microsecond or `fairness` is less than 1
     public static RateLimiter createAutoTuned(MemorySize rateBytesPerSec, Duration refillPeriod, int fairness) {
-        requireValidRefillPeriod(refillPeriod);
+        requireValid(refillPeriod, fairness);
         try {
             MemorySegment ptr = (MemorySegment) MH_CREATE_AUTO_TUNED.invokeExact(
                     rateBytesPerSec.toBytes(), refillPeriod.toNanos() / 1_000L, fairness);
@@ -137,10 +139,10 @@ public final class RateLimiter extends NativeObject {
     /// @param autoTuned       whether to enable automatic rate adjustment
     /// @return a new [RateLimiter]; caller must close it
     /// @throws NullPointerException     if `refillPeriod` is `null`
-    /// @throws IllegalArgumentException if `refillPeriod` is negative
+    /// @throws IllegalArgumentException if `refillPeriod` is shorter than 1 microsecond or `fairness` is less than 1
     public static RateLimiter createWithMode(MemorySize rateBytesPerSec, Duration refillPeriod,
             int fairness, Mode mode, boolean autoTuned) {
-        requireValidRefillPeriod(refillPeriod);
+        requireValid(refillPeriod, fairness);
         try {
             MemorySegment ptr = (MemorySegment) MH_CREATE_WITH_MODE.invokeExact(
                     rateBytesPerSec.toBytes(), refillPeriod.toNanos() / 1_000L, fairness,
@@ -156,10 +158,15 @@ public final class RateLimiter extends NativeObject {
         MH_DESTROY.invokeExact(ptr);
     }
 
-    private static void requireValidRefillPeriod(Duration refillPeriod) {
+    private static void requireValid(Duration refillPeriod, int fairness) {
         Objects.requireNonNull(refillPeriod, "refillPeriod must not be null");
-        if (refillPeriod.isNegative()) {
-            throw new IllegalArgumentException("refillPeriod must not be negative: " + refillPeriod);
+        // RocksDB takes whole microseconds; a 0 us refill period hangs the first write
+        if (refillPeriod.compareTo(MIN_REFILL_PERIOD) < 0) {
+            throw new IllegalArgumentException("refillPeriod must be at least 1 microsecond: " + refillPeriod);
+        }
+        if (fairness < 1) {
+            // RocksDB draws a random number modulo fairness: zero is a division by zero
+            throw new IllegalArgumentException("fairness must be at least 1: " + fairness);
         }
     }
 }

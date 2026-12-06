@@ -79,7 +79,11 @@ public final class PlainTableOptions {
     ///
     /// @param userKeyLength fixed key length, or [#VARIABLE_LENGTH]
     /// @return `this` for chaining
+    /// @throws IllegalArgumentException if `userKeyLength` is negative
     public PlainTableOptions setUserKeyLength(int userKeyLength) {
+        if (userKeyLength < 0) {
+            throw new IllegalArgumentException("userKeyLength must not be negative: " + userKeyLength);
+        }
         this.userKeyLength = userKeyLength;
         return this;
     }
@@ -96,7 +100,11 @@ public final class PlainTableOptions {
     ///
     /// @param bloomBitsPerKey bloom filter bits per prefix, or `0` to disable
     /// @return `this` for chaining
+    /// @throws IllegalArgumentException if `bloomBitsPerKey` is negative
     public PlainTableOptions setBloomBitsPerKey(int bloomBitsPerKey) {
+        if (bloomBitsPerKey < 0) {
+            throw new IllegalArgumentException("bloomBitsPerKey must not be negative: " + bloomBitsPerKey);
+        }
         this.bloomBitsPerKey = bloomBitsPerKey;
         return this;
     }
@@ -109,7 +117,8 @@ public final class PlainTableOptions {
     }
 
     /// Desired utilization of the hash table used for prefix hashing, expressed as
-    /// `number of prefixes / number of buckets`. Default: 0.75.
+    /// `number of prefixes / number of buckets`; values above 1 mean fewer buckets than prefixes.
+    /// `0` or below skips the hash table and relies on binary search only. Default: 0.75.
     ///
     /// @param hashTableRatio desired hash table utilization ratio
     /// @return `this` for chaining

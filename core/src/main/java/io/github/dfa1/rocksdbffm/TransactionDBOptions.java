@@ -165,9 +165,14 @@ public final class TransactionDBOptions extends NativeObject {
 
     /// Number of sub-lock-tables. Increasing reduces lock contention. Default: 16.
     ///
-    /// @param numStripes number of lock-table stripes
+    /// @param numStripes number of lock-table stripes; `0` is treated as `1`
     /// @return this instance for chaining
+    /// @throws IllegalArgumentException if `numStripes` is negative
     public TransactionDBOptions setNumStripes(long numStripes) {
+        if (numStripes < 0) {
+            // the native field is a size_t: -1 becomes a huge stripe count
+            throw new IllegalArgumentException("numStripes must not be negative: " + numStripes);
+        }
         NativeFields.setLong(MH_SET_NUM_STRIPES, ptr(), numStripes);
         return this;
     }

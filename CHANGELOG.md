@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `CuckooTableOptions.setHashTableRatio` takes a `Ratio` instead of a `double` ([#398](https://github.com/dfa1/rocksdb-ffm/pull/398))
+
+### Fixed
+
+- Option values that crashed or hung the JVM now throw `IllegalArgumentException` in their setter ([#398](https://github.com/dfa1/rocksdb-ffm/pull/398), [#394](https://github.com/dfa1/rocksdb-ffm/issues/394))
+
 ## [0.20] — 2026-12-04
 
 Safe database close: closing a database now releases everything borrowed from it, waits for calls in flight, and refuses to run from inside a callback. Also RocksDB 11.14.0, no C `malloc`, and two new options from contributors.
