@@ -205,6 +205,25 @@ public final class ReadBatch implements AutoCloseable {
         keySizesArr.setAtIndex(NativeCalls.SIZE_T, i, keyLen);
     }
 
+    /// Rejects a key that FFM can't check on our behalf: the downcall receives only the address
+    /// stored in [#keysArr], so a key whose arena is closed would be read after free (or crash
+    /// the JVM) instead of throwing like every single-key API does.
+    ///
+    /// @param key   the key at index `i`
+    /// @param i     the key's index, for the exception message
+    /// @return `key`
+    /// @throws NullPointerException  if `key` is `null` or [MemorySegment#NULL]
+    /// @throws IllegalStateException if `key`'s arena is closed
+    private static MemorySegment checkKey(MemorySegment key, int i) {
+        if (key == null || MemorySegment.NULL.equals(key)) {
+            throw new NullPointerException("keys[" + i + "] is null");
+        }
+        if (!key.scope().isAlive()) {
+            throw new IllegalStateException("Already closed: keys[" + i + "]");
+        }
+        return key;
+    }
+
     private void checkCapacity(int n) {
         if (n > capacity) {
             throw new IllegalArgumentException("keys.size() " + n + " exceeds capacity " + capacity);
@@ -235,7 +254,9 @@ public final class ReadBatch implements AutoCloseable {
     /// @param keys        keys to look up; `keys.size()` must be at most [#capacity()]
     /// @param fn          callback invoked once per found key with a zero-copy view of its value
     /// @throws IllegalArgumentException if `keys.size()` exceeds [#capacity()]
-    /// @throws NullPointerException if `fn` returns `null` for any found key
+    /// @throws IllegalStateException if the arena of any key is closed
+    /// @throws NullPointerException if any key is `null` or [MemorySegment#NULL], or if `fn`
+    ///                              returns `null` for any found key
     /// @return one entry per key, in the same order, `null` where not found
     public <R> List<R> get(ReadOptions readOptions, List<MemorySegment> keys, Mapper<R> fn) {
         int n = keys.size();
@@ -246,7 +267,7 @@ public final class ReadBatch implements AutoCloseable {
         try {
             MemorySegment cfPtr = cf.ptr();
             for (int i = 0; i < n; i++) {
-                MemorySegment key = keys.get(i);
+                MemorySegment key = checkKey(keys.get(i), i);
                 writeKeySlot(i, key, key.byteSize());
             }
             NativeCalls.requireNoNullEntries(keysArr, n, "ReadBatch keys array");

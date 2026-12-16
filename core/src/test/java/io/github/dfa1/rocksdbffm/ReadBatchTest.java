@@ -8,6 +8,7 @@ import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 
 import static io.github.dfa1.rocksdbffm.TestBytes.directBuffer;
@@ -132,6 +133,52 @@ class ReadBatchTest {
                     List.of(nativeKey(arena, "a"), nativeKey(arena, "b"), nativeKey(arena, "c")),
                     ReadBatchTest::decode))
                     .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void get_keyOfClosedArena_throws(@TempDir Path dir) {
+        // Given
+        MemorySegment key;
+        try (Arena arena = Arena.ofConfined()) {
+            key = arena.allocate(16);
+        }
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
+             var batch = ReadBatch.create(db, 1)) {
+            List<MemorySegment> keys = List.of(key);
+
+            // When / Then
+            assertThatThrownBy(() -> batch.get(keys, ReadBatchTest::decode))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("keys[0]");
+        }
+    }
+
+    @Test
+    void get_nullKey_throws(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
+             var batch = ReadBatch.create(db, 2); Arena arena = Arena.ofConfined()) {
+            List<MemorySegment> keys = Arrays.asList(arena.allocateFrom("a"), null);
+
+            // When / Then
+            assertThatThrownBy(() -> batch.get(keys, ReadBatchTest::decode))
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessageContaining("keys[1]");
+        }
+    }
+
+    @Test
+    void get_nullAddressKey_throws(@TempDir Path dir) {
+        // Given
+        try (Options dbOpts = Options.newOptions().setCreateIfMissing(true); var db = RocksDB.openReadWrite(dir, dbOpts);
+             var batch = ReadBatch.create(db, 1)) {
+            List<MemorySegment> keys = List.of(MemorySegment.NULL);
+
+            // When / Then
+            assertThatThrownBy(() -> batch.get(keys, ReadBatchTest::decode))
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessageContaining("keys[0]");
         }
     }
 
