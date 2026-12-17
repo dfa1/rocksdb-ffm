@@ -204,9 +204,14 @@ with no stored value to read back):
 | `setUnorderedWrite`                              | `boolean`                   |
 | `setBytesPerSync`                                | `MemorySize`                |
 | `setUseDirectReads`                              | `boolean`                   |
+| `setAllowMmapReads` / `getAllowMmapReads`        | `boolean`                   |
+| `setAllowMmapWrites` / `getAllowMmapWrites`      | `boolean`                   |
 | `setUseDirectIoForFlushAndCompaction`            | `boolean`                   |
 | `setCompactionPriority` / `getCompactionPriority`| `Options.CompactionPriority`|
 | `setBottommostCompressionType`                   | `CompressionType`           |
+
+`setAllowMmapReads` enables memory-mapped reads and is required when reading
+Cuckoo-table SST files. `setAllowMmapWrites` controls memory-mapped writes.
 
 Memtable tuning (each with a matching getter; applies regardless of which memtable factory below
 is selected):

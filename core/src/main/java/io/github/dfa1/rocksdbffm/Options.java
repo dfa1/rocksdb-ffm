@@ -481,6 +481,26 @@ public final class Options extends NativeObject {
     private static final MethodHandle MH_GET_BYTES_PER_SYNC = NativeLibrary.downcall(
         "rocksdb_options_get_bytes_per_sync", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)
     );
+    /// `void rocksdb_options_set_allow_mmap_reads(rocksdb_options_t*, unsigned char);`
+    private static final MethodHandle MH_SET_ALLOW_MMAP_READS = NativeLibrary.downcall(
+        "rocksdb_options_set_allow_mmap_reads",
+        FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE)
+    );
+    /// `unsigned char rocksdb_options_get_allow_mmap_reads(rocksdb_options_t*);`
+    private static final MethodHandle MH_GET_ALLOW_MMAP_READS = NativeLibrary.downcall(
+        "rocksdb_options_get_allow_mmap_reads",
+        FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS)
+    );
+    /// `void rocksdb_options_set_allow_mmap_writes(rocksdb_options_t*, unsigned char);`
+    private static final MethodHandle MH_SET_ALLOW_MMAP_WRITES = NativeLibrary.downcall(
+        "rocksdb_options_set_allow_mmap_writes",
+        FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE)
+    );
+    /// `unsigned char rocksdb_options_get_allow_mmap_writes(rocksdb_options_t*);`
+    private static final MethodHandle MH_GET_ALLOW_MMAP_WRITES = NativeLibrary.downcall(
+        "rocksdb_options_get_allow_mmap_writes",
+        FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS)
+    );
     /// `void rocksdb_options_set_use_direct_reads(rocksdb_options_t*, unsigned char);`
     private static final MethodHandle MH_SET_USE_DIRECT_READS = NativeLibrary.downcall(
         "rocksdb_options_set_use_direct_reads", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE)
@@ -1988,6 +2008,38 @@ public final class Options extends NativeObject {
     /// @return `true` if direct I/O is used for reads
     public boolean getUseDirectReads() {
         return NativeFields.getBoolean(MH_GET_USE_DIRECT_READS, ptr());
+    }
+
+    /// Enables or disables memory-mapped reads.
+    ///
+    /// @param value `true` to allow memory-mapped reads
+    /// @return `this` for chaining
+    public Options setAllowMmapReads(boolean value) {
+        NativeFields.setBoolean(MH_SET_ALLOW_MMAP_READS, ptr(), value);
+        return this;
+    }
+
+    /// Returns whether memory-mapped reads are allowed.
+    ///
+    /// @return `true` if memory-mapped reads are allowed
+    public boolean getAllowMmapReads() {
+        return NativeFields.getBoolean(MH_GET_ALLOW_MMAP_READS, ptr());
+    }
+
+    /// Enables or disables memory-mapped writes.
+    ///
+    /// @param value `true` to allow memory-mapped writes
+    /// @return `this` for chaining
+    public Options setAllowMmapWrites(boolean value) {
+        NativeFields.setBoolean(MH_SET_ALLOW_MMAP_WRITES, ptr(), value);
+        return this;
+    }
+
+    /// Returns whether memory-mapped writes are allowed.
+    ///
+    /// @return `true` if memory-mapped writes are allowed
+    public boolean getAllowMmapWrites() {
+        return NativeFields.getBoolean(MH_GET_ALLOW_MMAP_WRITES, ptr());
     }
 
     /// If `true`, uses `O_DIRECT` for flush and compaction output, bypassing the OS page cache.
