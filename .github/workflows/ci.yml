@@ -22,6 +22,7 @@ jobs:
         os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm, windows-latest]
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v7

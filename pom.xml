@@ -219,6 +219,9 @@
                              when the coverage profile is active; empty otherwise. -->
                         <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
                         <reuseForks>false</reuseForks>
+                        <!-- Kill a fork that never exits (a JVM-exit hang once stalled Windows CI for 6h)
+                             so the build fails fast and names the test class. -->
+                        <forkedProcessTimeoutInSeconds>600</forkedProcessTimeoutInSeconds>
                         <!-- 3.6.0's StackWalker-based stack capture (surefire #3374) crashes the forked JVM on
                              Windows for tests whose native callback fires from a background thread attached via
                              an FFM upcall (see apache/maven-surefire#3459). maxFrames <= 0 short-circuits StackTraceProvider.getStack() before StackWalker is ever invoked. -->
