@@ -47,6 +47,11 @@ final class BackgroundUpcallThreads {
     /// some unrelated reason, and timing out is no worse than not having the hook at all.
     private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(5);
 
+    /// How long [#drain()] waits on Windows after the joins return, for the threads to finish detaching.
+    private static final Duration DETACH_GRACE = Duration.ofMillis(100);
+
+    private static final boolean WINDOWS = NativeLibrary.classifier().startsWith("windows");
+
     /// Threads RocksDB called one of our upcalls on. Identity-based (`Thread` does not override
     /// `equals`), so there is one entry per thread, not one per callback.
     private static final KeySetView<Thread, Boolean> THREADS = ConcurrentHashMap.newKeySet();
@@ -107,7 +112,20 @@ final class BackgroundUpcallThreads {
     private static void drain() {
         Env.DEFAULTS.setBackgroundThreads(0);
         Env.DEFAULTS.setHighPriorityBackgroundThreads(0);
+        boolean detaching = WINDOWS && THREADS.stream().anyMatch(Thread::isAlive);
         awaitTermination(THREADS, DRAIN_TIMEOUT);
+        if (detaching) {
+            // join() returns at HotSpot's ensure_join, before the detaching thread's Threads::remove.
+            // If the VM exits in that window the thread blocks forever; on Windows it is still in
+            // DLL_THREAD_DETACH holding the loader lock, so ExitProcess hangs too (a CI fork hung 6h).
+            // ponytail: fixed grace, not a handshake; waiting on the OS thread handle would need kernel32
+            // sleep, not parkNanos: a grace period needs at least DETACH_GRACE, and park may return early
+            try {
+                Thread.sleep(DETACH_GRACE);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     /// Waits, in iteration order, for each of `threads` to terminate — stopping early once
