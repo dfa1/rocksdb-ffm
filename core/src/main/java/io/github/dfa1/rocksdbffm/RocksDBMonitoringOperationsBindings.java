@@ -15,7 +15,7 @@ import java.util.List;
 final class RocksDBMonitoringOperationsBindings {
 
     /// `void rocksdb_approximate_sizes(rocksdb_t* db, int num_ranges, const char* const* range_start_key, const size_t* range_start_key_len, const char* const* range_limit_key, const size_t* range_limit_key_len, uint64_t* sizes, char** errptr);`
-    private static final MethodHandle MH_APPROXIMATE_SIZES = NativeLibrary.downcall(
+    private static final MethodHandle MH_APPROXIMATE_SIZES = NativeLibrary.guardedDowncall(
         "rocksdb_approximate_sizes",
         FunctionDescriptor.ofVoid(
             ValueLayout.ADDRESS,   // db
@@ -25,10 +25,11 @@ final class RocksDBMonitoringOperationsBindings {
             ValueLayout.ADDRESS,   // range_limit_key
             ValueLayout.ADDRESS,   // range_limit_key_len
             ValueLayout.ADDRESS,   // sizes
-            ValueLayout.ADDRESS) // errptr
+            ValueLayout.ADDRESS),  // errptr
+        NativeDB.class
     );
     /// `void rocksdb_approximate_sizes_cf(rocksdb_t* db, rocksdb_column_family_handle_t* column_family, int num_ranges, const char* const* range_start_key, const size_t* range_start_key_len, const char* const* range_limit_key, const size_t* range_limit_key_len, uint64_t* sizes, char** errptr);`
-    private static final MethodHandle MH_APPROXIMATE_SIZES_CF = NativeLibrary.downcall(
+    private static final MethodHandle MH_APPROXIMATE_SIZES_CF = NativeLibrary.guardedDowncall(
         "rocksdb_approximate_sizes_cf",
         FunctionDescriptor.ofVoid(
             ValueLayout.ADDRESS,   // db
@@ -39,10 +40,11 @@ final class RocksDBMonitoringOperationsBindings {
             ValueLayout.ADDRESS,   // range_limit_key
             ValueLayout.ADDRESS,   // range_limit_key_len
             ValueLayout.ADDRESS,   // sizes
-            ValueLayout.ADDRESS) // errptr
+            ValueLayout.ADDRESS),  // errptr
+        NativeDB.class, ColumnFamilyHandle.class
     );
     /// `void rocksdb_approximate_sizes_with_options(rocksdb_t* db, const rocksdb_size_approximation_options_t* options, int num_ranges, const char* const* range_start_key, const size_t* range_start_key_len, const char* const* range_limit_key, const size_t* range_limit_key_len, uint64_t* sizes, char** errptr);`
-    private static final MethodHandle MH_APPROXIMATE_SIZES_WITH_OPTIONS = NativeLibrary.downcall(
+    private static final MethodHandle MH_APPROXIMATE_SIZES_WITH_OPTIONS = NativeLibrary.guardedDowncall(
         "rocksdb_approximate_sizes_with_options",
         FunctionDescriptor.ofVoid(
             ValueLayout.ADDRESS,   // db
@@ -53,10 +55,11 @@ final class RocksDBMonitoringOperationsBindings {
             ValueLayout.ADDRESS,   // range_limit_key
             ValueLayout.ADDRESS,   // range_limit_key_len
             ValueLayout.ADDRESS,   // sizes
-            ValueLayout.ADDRESS) // errptr
+            ValueLayout.ADDRESS),  // errptr
+        NativeDB.class, SizeApproximationOptions.class
     );
     /// `void rocksdb_approximate_sizes_cf_with_options(rocksdb_t* db, rocksdb_column_family_handle_t* column_family, const rocksdb_size_approximation_options_t* options, int num_ranges, const char* const* range_start_key, const size_t* range_start_key_len, const char* const* range_limit_key, const size_t* range_limit_key_len, uint64_t* sizes, char** errptr);`
-    private static final MethodHandle MH_APPROXIMATE_SIZES_CF_WITH_OPTIONS = NativeLibrary.downcall(
+    private static final MethodHandle MH_APPROXIMATE_SIZES_CF_WITH_OPTIONS = NativeLibrary.guardedDowncall(
         "rocksdb_approximate_sizes_cf_with_options",
         FunctionDescriptor.ofVoid(
             ValueLayout.ADDRESS,   // db
@@ -68,26 +71,27 @@ final class RocksDBMonitoringOperationsBindings {
             ValueLayout.ADDRESS,   // range_limit_key
             ValueLayout.ADDRESS,   // range_limit_key_len
             ValueLayout.ADDRESS,   // sizes
-            ValueLayout.ADDRESS) // errptr
+            ValueLayout.ADDRESS),  // errptr
+        NativeDB.class, ColumnFamilyHandle.class, SizeApproximationOptions.class
     );
     /// `void rocksdb_verify_checksum(rocksdb_t* db, char** errptr);`
-    private static final MethodHandle MH_VERIFY_CHECKSUM = NativeLibrary.downcall(
-        "rocksdb_verify_checksum", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_VERIFY_CHECKSUM = NativeLibrary.guardedDowncall(
+        "rocksdb_verify_checksum", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS), NativeDB.class
     );
 
     /// `void rocksdb_verify_checksum_with_options(rocksdb_t* db, const rocksdb_readoptions_t* options, char** errptr);`
-    private static final MethodHandle MH_VERIFY_CHECKSUM_WITH_OPTIONS = NativeLibrary.downcall(
-        "rocksdb_verify_checksum_with_options", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_VERIFY_CHECKSUM_WITH_OPTIONS = NativeLibrary.guardedDowncall(
+        "rocksdb_verify_checksum_with_options", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), NativeDB.class, ReadOptions.class
     );
 
     /// `void rocksdb_verify_file_checksums(rocksdb_t* db, char** errptr);`
-    private static final MethodHandle MH_VERIFY_FILE_CHECKSUMS = NativeLibrary.downcall(
-        "rocksdb_verify_file_checksums", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_VERIFY_FILE_CHECKSUMS = NativeLibrary.guardedDowncall(
+        "rocksdb_verify_file_checksums", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS), NativeDB.class
     );
 
     /// `void rocksdb_verify_file_checksums_with_options(rocksdb_t* db, const rocksdb_readoptions_t* options, char** errptr);`
-    private static final MethodHandle MH_VERIFY_FILE_CHECKSUMS_WITH_OPTIONS = NativeLibrary.downcall(
-        "rocksdb_verify_file_checksums_with_options", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_VERIFY_FILE_CHECKSUMS_WITH_OPTIONS = NativeLibrary.guardedDowncall(
+        "rocksdb_verify_file_checksums_with_options", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), NativeDB.class, ReadOptions.class
     );
 
     private RocksDBMonitoringOperationsBindings() {
@@ -116,7 +120,7 @@ final class RocksDBMonitoringOperationsBindings {
         return new RangeArrays(starts, startLens, limits, limitLens);
     }
 
-    static long[] approximateSizes(MemorySegment db, List<Range> ranges) {
+    static long[] approximateSizes(NativeDB db, List<Range> ranges) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             RangeArrays r = buildRangeArrays(arena, ranges);
@@ -130,12 +134,12 @@ final class RocksDBMonitoringOperationsBindings {
         }
     }
 
-    static long[] approximateSizesCf(MemorySegment db, ColumnFamilyHandle cf, List<Range> ranges) {
+    static long[] approximateSizesCf(NativeDB db, ColumnFamilyHandle cf, List<Range> ranges) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             RangeArrays r = buildRangeArrays(arena, ranges);
             MemorySegment sizes = arena.allocate(ValueLayout.JAVA_LONG, ranges.size());
-            MH_APPROXIMATE_SIZES_CF.invokeExact(db, cf.ptr(), ranges.size(),
+            MH_APPROXIMATE_SIZES_CF.invokeExact(db, cf, ranges.size(),
                     r.starts(), r.startLens(), r.limits(), r.limitLens(), sizes, err);
             NativeCalls.checkError(err);
             return sizes.toArray(ValueLayout.JAVA_LONG);
@@ -144,12 +148,12 @@ final class RocksDBMonitoringOperationsBindings {
         }
     }
 
-    static long[] approximateSizesWithOptions(MemorySegment db, SizeApproximationOptions options, List<Range> ranges) {
+    static long[] approximateSizesWithOptions(NativeDB db, SizeApproximationOptions options, List<Range> ranges) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             RangeArrays r = buildRangeArrays(arena, ranges);
             MemorySegment sizes = arena.allocate(ValueLayout.JAVA_LONG, ranges.size());
-            MH_APPROXIMATE_SIZES_WITH_OPTIONS.invokeExact(db, options.ptr(), ranges.size(),
+            MH_APPROXIMATE_SIZES_WITH_OPTIONS.invokeExact(db, options, ranges.size(),
                     r.starts(), r.startLens(), r.limits(), r.limitLens(), sizes, err);
             NativeCalls.checkError(err);
             return sizes.toArray(ValueLayout.JAVA_LONG);
@@ -158,13 +162,13 @@ final class RocksDBMonitoringOperationsBindings {
         }
     }
 
-    static long[] approximateSizesCfWithOptions(MemorySegment db, ColumnFamilyHandle cf,
+    static long[] approximateSizesCfWithOptions(NativeDB db, ColumnFamilyHandle cf,
             SizeApproximationOptions options, List<Range> ranges) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             RangeArrays r = buildRangeArrays(arena, ranges);
             MemorySegment sizes = arena.allocate(ValueLayout.JAVA_LONG, ranges.size());
-            MH_APPROXIMATE_SIZES_CF_WITH_OPTIONS.invokeExact(db, cf.ptr(), options.ptr(), ranges.size(),
+            MH_APPROXIMATE_SIZES_CF_WITH_OPTIONS.invokeExact(db, cf, options, ranges.size(),
                     r.starts(), r.startLens(), r.limits(), r.limitLens(), sizes, err);
             NativeCalls.checkError(err);
             return sizes.toArray(ValueLayout.JAVA_LONG);
@@ -172,7 +176,7 @@ final class RocksDBMonitoringOperationsBindings {
             throw NativeCalls.wrapInvokeFailure("getApproximateSizes failed", t);
         }
     }
-    static void verifyChecksum(MemorySegment db) {
+    static void verifyChecksum(NativeDB db) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_VERIFY_CHECKSUM.invokeExact(db, err);
@@ -182,17 +186,17 @@ final class RocksDBMonitoringOperationsBindings {
         }
     }
 
-    static void verifyChecksum(MemorySegment db, ReadOptions options) {
+    static void verifyChecksum(NativeDB db, ReadOptions options) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_VERIFY_CHECKSUM_WITH_OPTIONS.invokeExact(db, options.readPtr(), err);
+            MH_VERIFY_CHECKSUM_WITH_OPTIONS.invokeExact(db, options, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("verifyChecksum failed", t);
         }
     }
 
-    static void verifyFileChecksums(MemorySegment db) {
+    static void verifyFileChecksums(NativeDB db) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_VERIFY_FILE_CHECKSUMS.invokeExact(db, err);
@@ -202,10 +206,10 @@ final class RocksDBMonitoringOperationsBindings {
         }
     }
 
-    static void verifyFileChecksums(MemorySegment db, ReadOptions options) {
+    static void verifyFileChecksums(NativeDB db, ReadOptions options) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_VERIFY_FILE_CHECKSUMS_WITH_OPTIONS.invokeExact(db, options.readPtr(), err);
+            MH_VERIFY_FILE_CHECKSUMS_WITH_OPTIONS.invokeExact(db, options, err);
             NativeCalls.checkError(err);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("verifyFileChecksums failed", t);

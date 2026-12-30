@@ -79,8 +79,8 @@ final class RocksDBWriteOperationsBindings {
         "rocksdb_create_column_family", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
     );
     /// `void rocksdb_drop_column_family(rocksdb_t* db, rocksdb_column_family_handle_t* handle, char** errptr);`
-    private static final MethodHandle MH_DROP_CF = NativeLibrary.downcall(
-        "rocksdb_drop_column_family", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+    private static final MethodHandle MH_DROP_CF = NativeLibrary.guardedDowncall(
+        "rocksdb_drop_column_family", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), NativeDB.class, ColumnFamilyHandle.class
     );
 
     private RocksDBWriteOperationsBindings() {
@@ -88,7 +88,8 @@ final class RocksDBWriteOperationsBindings {
 
     /// byte[] put — slow path, allocates native memory.
     static void putBytes(RocksDBWriteOperations db, WriteOptions writeOpts, byte[] key, byte[] value) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment k = NativeCalls.toNative(arena, key);
@@ -98,7 +99,7 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("put failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
@@ -118,7 +119,8 @@ final class RocksDBWriteOperationsBindings {
     /// MemorySegment put — zero-copy, caller supplies pre-allocated native segments.
     static void putSegment(RocksDBWriteOperations db, WriteOptions writeOpts,
                            MemorySegment key, MemorySegment val) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_PUT.invokeExact(db.dbPtr(), writeOpts.ptr(), key, key.byteSize(), val, val.byteSize(), err);
@@ -126,7 +128,7 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("put failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
@@ -178,7 +180,8 @@ final class RocksDBWriteOperationsBindings {
 
     /// byte[] delete — slow path.
     static void deleteBytes(RocksDBWriteOperations db, WriteOptions writeOpts, byte[] key) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment k = NativeCalls.toNative(arena, key);
@@ -187,13 +190,14 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("delete failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     /// MemorySegment delete — zero-copy.
     static void deleteSegment(RocksDBWriteOperations db, WriteOptions writeOpts, MemorySegment key) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_DELETE.invokeExact(db.dbPtr(), writeOpts.ptr(), key, key.byteSize(), err);
@@ -201,12 +205,13 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("delete failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     static void flush(RocksDBWriteOperations db, FlushOptions flushOptions) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_FLUSH.invokeExact(db.dbPtr(), flushOptions.ptr(), err);
@@ -214,35 +219,38 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("flush failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     static void cancelAllBackgroundWork(RocksDBWriteOperations db, boolean wait) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try {
             MH_CANCEL_ALL_BACKGROUND_WORK.invokeExact(db.dbPtr(), NativeCalls.toByte(wait));
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("cancelAllBackgroundWork failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     static SequenceNumber getLatestSequenceNumber(RocksDBWriteOperations db) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try {
             long seq = (long) MH_GET_LATEST_SEQUENCE_NUMBER.invokeExact(db.dbPtr());
             return SequenceNumber.of(seq);
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("getLatestSequenceNumber failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     static WalIterator getUpdatesSince(RocksDBWriteOperations db, SequenceNumber sequenceNumber) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment iterPtr = (MemorySegment) MH_GET_UPDATES_SINCE.invokeExact(
@@ -253,12 +261,13 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("getUpdatesSince failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     static void flushWal(RocksDBWriteOperations db, boolean sync) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_FLUSH_WAL.invokeExact(db.dbPtr(), NativeCalls.toByte(sync), err);
@@ -266,12 +275,13 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("flushWal failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     static void deleteRangeCfBytes(RocksDBWriteOperations db, WriteOptions writeOpts, byte[] startKey, byte[] endKey) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment cf = ((NativeDB) db).getColumnFamily(ColumnFamilyName.DEFAULT).ptr();
@@ -282,13 +292,14 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("deleteRange failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     static void deleteRangeCfBuffer(RocksDBWriteOperations db, WriteOptions writeOpts,
                                     ByteBuffer startKey, ByteBuffer endKey) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment cf = ((NativeDB) db).getColumnFamily(ColumnFamilyName.DEFAULT).ptr();
@@ -299,13 +310,14 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("deleteRange failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     static void deleteRangeCfSegment(RocksDBWriteOperations db, WriteOptions writeOpts,
                                      MemorySegment startKey, MemorySegment endKey) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MemorySegment cf = ((NativeDB) db).getColumnFamily(ColumnFamilyName.DEFAULT).ptr();
@@ -315,12 +327,13 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("deleteRange failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     static void writeBatch(RocksDBWriteOperations db, WriteOptions writeOpts, WriteBatch batch) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_WRITE.invokeExact(db.dbPtr(), writeOpts.ptr(), batch.ptr(), err);
@@ -328,7 +341,7 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("write failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
@@ -379,11 +392,14 @@ final class RocksDBWriteOperationsBindings {
     }
 
     static void dropCf(NativeDB db, ColumnFamilyHandle handle) {
-        // Before the native drop: it acts on whichever database the handle belongs to, not on `db`.
+        // Both checks come before the native drop. Ownership: it acts on whichever database the handle belongs to, not
+        // on `db`. Callback: the retire below waits for every call in flight on `db`, this thread's callback included.
         db.requireOwns(handle);
+        db.refuseFromInsideCallback("a column family cannot be dropped");
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
-            MH_DROP_CF.invokeExact(db.dbPtr(), handle.ptr(), err);
+            // The call is guarded, so it ends before the retire's grace period starts: a section never waits for itself.
+            MH_DROP_CF.invokeExact(db, handle, err);
             NativeCalls.checkError(err);
             db.removeColumnFamily(handle);
         } catch (Throwable t) {
@@ -394,7 +410,8 @@ final class RocksDBWriteOperationsBindings {
     /// byte[] put with explicit column family — slow path.
     static void putCfBytes(RocksDBWriteOperations db, WriteOptions writeOpts, ColumnFamilyHandle cf,
                            byte[] key, byte[] value) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_PUT_CF.invokeExact(db.dbPtr(), writeOpts.ptr(), cf.ptr(),
@@ -404,14 +421,15 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("put failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     /// MemorySegment put with explicit column family — zero-copy.
     static void putCfSegment(RocksDBWriteOperations db, WriteOptions writeOpts, ColumnFamilyHandle cf,
                              MemorySegment key, MemorySegment val) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_PUT_CF.invokeExact(db.dbPtr(), writeOpts.ptr(), cf.ptr(), key, key.byteSize(), val, val.byteSize(), err);
@@ -419,7 +437,7 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("put failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
@@ -462,7 +480,8 @@ final class RocksDBWriteOperationsBindings {
     /// byte[] delete with explicit column family — slow path.
     static void deleteCfBytes(RocksDBWriteOperations db, WriteOptions writeOpts, ColumnFamilyHandle cf,
                               byte[] key) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_DELETE_CF.invokeExact(db.dbPtr(), writeOpts.ptr(), cf.ptr(),
@@ -471,14 +490,15 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("delete failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     /// MemorySegment delete with explicit column family — zero-copy.
     static void deleteCfSegment(RocksDBWriteOperations db, WriteOptions writeOpts, ColumnFamilyHandle cf,
                                 MemorySegment key) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_DELETE_CF.invokeExact(db.dbPtr(), writeOpts.ptr(), cf.ptr(), key, key.byteSize(), err);
@@ -486,7 +506,7 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("delete failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
@@ -494,7 +514,8 @@ final class RocksDBWriteOperationsBindings {
     static void deleteRangeCfBytesExplicit(RocksDBWriteOperations db, WriteOptions writeOpts,
                                            ColumnFamilyHandle cf,
                                            byte[] startKey, byte[] endKey) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_DELETE_RANGE_CF.invokeExact(db.dbPtr(), writeOpts.ptr(), cf.ptr(),
@@ -504,7 +525,7 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("deleteRange failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
@@ -512,7 +533,8 @@ final class RocksDBWriteOperationsBindings {
     static void deleteRangeCfBufferExplicit(RocksDBWriteOperations db, WriteOptions writeOpts,
                                             ColumnFamilyHandle cf,
                                             ByteBuffer startKey, ByteBuffer endKey) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_DELETE_RANGE_CF.invokeExact(db.dbPtr(), writeOpts.ptr(), cf.ptr(),
@@ -522,7 +544,7 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("deleteRange failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
@@ -530,7 +552,8 @@ final class RocksDBWriteOperationsBindings {
     static void deleteRangeCfSegmentExplicit(RocksDBWriteOperations db, WriteOptions writeOpts,
                                              ColumnFamilyHandle cf,
                                              MemorySegment startKey, MemorySegment endKey) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_DELETE_RANGE_CF.invokeExact(db.dbPtr(), writeOpts.ptr(), cf.ptr(),
@@ -539,12 +562,13 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("deleteRange failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 
     static void flushCf(RocksDBWriteOperations db, FlushOptions flushOptions, ColumnFamilyHandle cf) {
-        NativeDB guard = NativeDB.enter(db);
+        NativeDB guard = (NativeDB) db;
+        int token = guard.enter();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment err = NativeCalls.errHolder(arena);
             MH_FLUSH_CF.invokeExact(db.dbPtr(), flushOptions.ptr(), cf.ptr(), err);
@@ -552,7 +576,7 @@ final class RocksDBWriteOperationsBindings {
         } catch (Throwable t) {
             throw NativeCalls.wrapInvokeFailure("flush failed", t);
         } finally {
-            guard.exit();
+            guard.exit(token);
         }
     }
 }

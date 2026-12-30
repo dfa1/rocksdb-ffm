@@ -57,7 +57,7 @@ public interface RocksDBMonitoringOperations {
     /// @param ranges key ranges to estimate; one entry per range
     /// @return estimated size in bytes for each range, in the same order as `ranges`
     default long[] getApproximateSizes(List<Range> ranges) {
-        return RocksDBMonitoringOperationsBindings.approximateSizes(dbPtr(), ranges);
+        return RocksDBMonitoringOperationsBindings.approximateSizes((NativeDB) this, ranges);
     }
 
     /// [#getApproximateSizes(List)] with explicit [SizeApproximationOptions] controlling what
@@ -67,7 +67,7 @@ public interface RocksDBMonitoringOperations {
     /// @param ranges  key ranges to estimate; one entry per range
     /// @return estimated size in bytes for each range, in the same order as `ranges`
     default long[] getApproximateSizes(SizeApproximationOptions options, List<Range> ranges) {
-        return RocksDBMonitoringOperationsBindings.approximateSizesWithOptions(dbPtr(), options, ranges);
+        return RocksDBMonitoringOperationsBindings.approximateSizesWithOptions((NativeDB) this, options, ranges);
     }
 
     /// [#getApproximateSizes(List)] scoped to a specific column family instead of the default one.
@@ -76,7 +76,7 @@ public interface RocksDBMonitoringOperations {
     /// @param ranges key ranges to estimate; one entry per range
     /// @return estimated size in bytes for each range, in the same order as `ranges`
     default long[] getApproximateSizes(ColumnFamilyHandle cf, List<Range> ranges) {
-        return RocksDBMonitoringOperationsBindings.approximateSizesCf(dbPtr(), cf, ranges);
+        return RocksDBMonitoringOperationsBindings.approximateSizesCf((NativeDB) this, cf, ranges);
     }
 
     /// [#getApproximateSizes(ColumnFamilyHandle, List)] with explicit [SizeApproximationOptions].
@@ -86,14 +86,14 @@ public interface RocksDBMonitoringOperations {
     /// @param ranges  key ranges to estimate; one entry per range
     /// @return estimated size in bytes for each range, in the same order as `ranges`
     default long[] getApproximateSizes(ColumnFamilyHandle cf, SizeApproximationOptions options, List<Range> ranges) {
-        return RocksDBMonitoringOperationsBindings.approximateSizesCfWithOptions(dbPtr(), cf, options, ranges);
+        return RocksDBMonitoringOperationsBindings.approximateSizesCfWithOptions((NativeDB) this, cf, options, ranges);
     }
 
     /// Verifies checksums for the database.
     ///
     /// @throws RocksDBException if checksum verification fails
     default void verifyChecksum() {
-        RocksDBMonitoringOperationsBindings.verifyChecksum(dbPtr());
+        RocksDBMonitoringOperationsBindings.verifyChecksum((NativeDB) this);
     }
 
     /// Verifies database checksums using the supplied read options.
@@ -101,14 +101,14 @@ public interface RocksDBMonitoringOperations {
     /// @param options read options controlling verification
     /// @throws RocksDBException if checksum verification fails
     default void verifyChecksum(ReadOptions options) {
-        RocksDBMonitoringOperationsBindings.verifyChecksum(dbPtr(), options);
+        RocksDBMonitoringOperationsBindings.verifyChecksum((NativeDB) this, options);
     }
 
     /// Verifies checksums for database files.
     ///
     /// @throws RocksDBException if file checksum verification fails
     default void verifyFileChecksums() {
-        RocksDBMonitoringOperationsBindings.verifyFileChecksums(dbPtr());
+        RocksDBMonitoringOperationsBindings.verifyFileChecksums((NativeDB) this);
     }
 
     /// Verifies database-file checksums using the supplied read options.
@@ -116,6 +116,6 @@ public interface RocksDBMonitoringOperations {
     /// @param options read options controlling verification
     /// @throws RocksDBException if file checksum verification fails
     default void verifyFileChecksums(ReadOptions options) {
-        RocksDBMonitoringOperationsBindings.verifyFileChecksums(dbPtr(), options);
+        RocksDBMonitoringOperationsBindings.verifyFileChecksums((NativeDB) this, options);
     }
 }

@@ -107,10 +107,10 @@ abstract class NativeObjectChild extends NativeObject {
     /// release in progress. When this runs because that parent's own sweep is releasing its children, its pointer
     /// stays valid until the sweep ends. Unregistering is idempotent, so a call that lost the race repeats it harmlessly.
     @Override
-    final void release() {
+    final void release(SrcuDomain gracePeriod) {
         synchronized (lock) {
             try {
-                super.release();
+                super.release(gracePeriod);
             } finally {
                 if (parent != null) {
                     parent.unregisterChild(this);

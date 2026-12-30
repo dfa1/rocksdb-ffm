@@ -83,12 +83,27 @@ public abstract class NativeObject implements AutoCloseable {
 
     /// Swaps the pointer to NULL and, if this call won that swap, runs [#tryClose(MemorySegment)], logging
     /// instead of throwing. Idempotent and never throws. Whatever [#close()] would otherwise do: the entry point for
-    /// an owner that frees an object whose `close()` is a no-op. A [NativeObjectChild] overrides it to add the
-    /// monitor a parent's sweep waits on, and its unregistration from the parents.
+    /// an owner that frees an object whose `close()` is a no-op. A [NativeObjectChild] overrides
+    /// [#release(SrcuDomain)] to add the monitor a parent's sweep waits on, and its unregistration from the parents.
     void release() {
+        release(null);
+    }
+
+    /// [#release()] that, between the swap and the native release, waits for a grace period of `gracePeriod`: by
+    /// then no call that read the old pointer is still running, because every call that can use this object enters
+    /// that domain before it reads the pointer. How a column family handle that is dropped while its database stays
+    /// open is retired.
+    ///
+    /// Must not be called from inside a section of `gracePeriod` on the calling thread.
+    ///
+    /// @param gracePeriod the domain to wait on, or `null` to release at once
+    void release(SrcuDomain gracePeriod) {
         MemorySegment ptr = owningPointer.getAndSet(MemorySegment.NULL);
         if (!MemorySegment.NULL.equals(ptr)) {
             try {
+                if (gracePeriod != null) {
+                    gracePeriod.synchronize();
+                }
                 tryClose(ptr);
             } catch (Throwable throwable) {
                 // close() must never throw — a failure here must not stop the rest of a
