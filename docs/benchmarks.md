@@ -25,12 +25,13 @@ What the numbers do and don't cover:
 - **FFM runs entirely before JNI** in one session, so drift over the session (thermal, background
   load) falls between the two columns; three forks narrow that, they don't remove it.
 
-> **The two sides do not run the same RocksDB build, and cannot be made to.** The FFM column uses
-> the bundled native library built from the `rocksdb/` submodule (**v11.13.2**). The JNI column uses
-> `org.rocksdb:rocksdbjni` **11.8.1** — the newest release that exists, since `rocksdbjni` lags
-> behind the core. Treat the deltas as indicative of *binding* overhead rather than a
-> controlled like-for-like comparison: part of any difference may come from the engine rather than
-> the binding — most of all for writes, where background flush work is engine-side.
+> **The two sides did not run the same RocksDB version in this run.** The FFM column used the
+> bundled native library built from the `rocksdb/` submodule (**v11.13.2**). The JNI column used
+> `org.rocksdb:rocksdbjni` **11.8.1**, the newest release at the time. Treat the deltas as
+> indicative of *binding* overhead rather than a controlled like-for-like comparison: part of any
+> difference may come from the engine rather than the binding — most of all for writes, where
+> background flush work is engine-side. Both sides have since moved to 11.14.0, so the next run
+> compares the same version; the numbers below have not been re-measured yet.
 
 ## Results
 

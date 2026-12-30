@@ -25,7 +25,8 @@ You do not need any of this to use the library. To learn it, read the [tutorial]
 
 The official Java binding, `rocksdbjni`, uses JNI. Every function it exposes needs hand-written C++ glue code. That
 code must be compiled for each platform and kept in step with RocksDB itself. This is slow work, so new RocksDB
-features reach Java late. Today the newest `rocksdbjni` release is 11.8.1, while this library already uses 11.14.0.
+features reach Java late. For example, RocksDB has had wide columns since 7.9 (2022), and `rocksdbjni` 11.14.0 still has
+no API for them.
 
 With `java.lang.foreign` (FFM), a new function is just a `MethodHandle` and a `FunctionDescriptor` in a Java file.
 There is no second language in the build and no glue code to compile. Adding a function is a normal Java code review.

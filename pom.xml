@@ -60,9 +60,9 @@
         <!--
             JNI baseline used only by the benchmarks module to compare against.
             This is NOT the version of the native library we ship: that is built
-            from the rocksdb/ submodule (v11.13.2). rocksdbjni lags behind
-            (11.8.1 is the newest published), so the two versions cannot be
-            aligned. See the note above the benchmark table in docs/benchmarks.md.
+            from the rocksdb/ submodule. Keep the two on the same RocksDB version
+            when rocksdbjni has published it, so the benchmarks compare bindings and
+            not engines. See the note above the benchmark table in docs/benchmarks.md.
         -->
         <rocksdbjni.version>11.14.0</rocksdbjni.version>
         <!-- rocksdb/ is a git submodule (upstream C++ checkout) — not our code.
