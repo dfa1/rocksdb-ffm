@@ -47,6 +47,15 @@ public class NativeLibrary {
                 fd, options);
     }
 
+    /// Whether the bundled `librocksdb` exports the symbol `name`. For our own `rocksdb_ffm_*` functions, which a
+    /// `librocksdb` built without the `native/ffm` plugin does not have; everything in `rocksdb/c.h` is always there.
+    ///
+    /// @param name the C symbol to look for
+    /// @return `true` if a [#downcall] for `name` would link
+    static boolean exports(String name) {
+        return LIB.find(name).isPresent();
+    }
+
     /// Creates a global-lifetime upcall stub for the private static method `name` of the calling class, whose Java
     /// signature is derived from `fd`. Meant for a field initializer of a callback host: a method that does not match
     /// `fd` fails class initialization.

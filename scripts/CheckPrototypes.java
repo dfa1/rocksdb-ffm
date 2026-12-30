@@ -28,6 +28,8 @@ import java.util.regex.Pattern;
 /// Run from the repository root: `java scripts/CheckPrototypes.java`.
 
 static final Path C_H = Path.of("rocksdb/include/rocksdb/c.h");
+/// Our own `rocksdb_ffm_*` functions, compiled into `librocksdb` as a plugin.
+static final Path FFM_H = Path.of("native/ffm/rocksdb_ffm.h");
 static final Pattern MH_FIELD = Pattern.compile("\\bMethodHandle\\s+MH_\\w+");
 static final Pattern PROTOTYPE = Pattern.compile("^\\s*/// `(.+)`\\s*$");
 static final Pattern FUNCTION_NAME = Pattern.compile("(\\w+)\\s*\\(");
@@ -124,11 +126,12 @@ static List<String> sizeTProblems(String source, String symbol, String declared)
     return problems;
 }
 
-/// Function name → declaration (whitespace collapsed), for every function `c.h` declares.
-static Map<String, String> headerPrototypes() throws Exception {
-    String text = Files.readString(C_H)
+/// Function name → declaration (whitespace collapsed), for every function `header` declares.
+static Map<String, String> headerPrototypes(Path header) throws Exception {
+    String text = Files.readString(header)
             .replaceAll("(?s)/\\*.*?\\*/|//[^\n]*", "")
             .replaceAll("(?m)^\\s*#.*$", "")
+            .replaceAll("\\bextern\\s+\"C\"\\s*\\{", "")
             .replaceAll("\\bextern\\b|\\bROCKSDB_LIBRARY_API\\b", "")
             .replaceAll("(?s)\\b(?:typedef|struct|enum)\\b[^;{]*\\{.*?\\}[^;]*;", ";");
     Map<String, String> prototypes = new HashMap<>();
@@ -145,7 +148,8 @@ void main() throws Exception {
     if (!Files.isRegularFile(C_H)) {
         throw new IllegalStateException("run from the repository root, with the rocksdb submodule checked out");
     }
-    Map<String, String> header = headerPrototypes();
+    Map<String, String> header = headerPrototypes(C_H);
+    header.putAll(headerPrototypes(FFM_H));
     // Tracked files only: a walk would also pick up .claude/worktrees/ and other checkouts.
     Process git = new ProcessBuilder("git", "ls-files", "*/src/main/*.java").redirectError(ProcessBuilder.Redirect.INHERIT).start();
     List<Path> sources = new String(git.getInputStream().readAllBytes()).lines().map(Path::of).toList();

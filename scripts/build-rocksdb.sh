@@ -22,6 +22,7 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"   # multi-module root
 ROCKSDB_DIR="$PROJECT_DIR/rocksdb"
+PLUGIN_SRC_DIR="$PROJECT_DIR/native/ffm"
 # Resolve to absolute path before any cd changes the working directory
 mkdir -p "$1"
 OUTPUT_RESOURCES="$(cd "$1" && pwd)"
@@ -59,8 +60,9 @@ mkdir -p "$DEST_DIR"
 # Skip if already built from this exact submodule commit (CI cache or repeated
 # local builds). Existence alone isn't enough: after a submodule bump a stale
 # library kept loading and tests silently ran against the previous RocksDB.
-# The stamp also covers this script, so a build flag or dependency change rebuilds.
-ROCKSDB_SHA="$(git -C "$ROCKSDB_DIR" rev-parse HEAD 2>/dev/null || echo unknown)-$(git hash-object "$0" 2>/dev/null || echo unknown)"
+# The stamp also covers this script and our plugin, so a build flag, dependency or
+# plugin source change rebuilds.
+ROCKSDB_SHA="$(git -C "$ROCKSDB_DIR" rev-parse HEAD 2>/dev/null || echo unknown)-$(git hash-object "$0" 2>/dev/null || echo unknown)-$(cat "$PLUGIN_SRC_DIR"/* | git hash-object --stdin 2>/dev/null || echo unknown)"
 if [ -f "$DEST_DIR/$LIB_NAME" ] && [ -f "$DEST_DIR/ldb" ] \
     && [[ "$ROCKSDB_SHA" != *unknown* ]] \
     && [ "$(cat "$DEST_DIR/rocksdb.sha" 2>/dev/null)" = "$ROCKSDB_SHA" ]; then
@@ -151,6 +153,16 @@ export PORTABLE=1
 export TARGET_OS=$TARGET_OS
 cd "$ROCKSDB_DIR"
 
+# Our own C functions, compiled into $LIB_NAME through RocksDB's plugin hook (rocksdb/plugin/README.md).
+# Copied, not symlinked: make writes object files next to the sources. Removed on exit so the
+# submodule stays clean. ROCKSDB_PLUGINS is exported because every make call below must see it.
+PLUGIN_DIR="$ROCKSDB_DIR/plugin/ffm"
+SNAPPY_TOOLS_DIR=""
+trap 'rm -rf "$PLUGIN_DIR" ${SNAPPY_TOOLS_DIR:+"$SNAPPY_TOOLS_DIR"}' EXIT
+rm -rf "$PLUGIN_DIR"
+cp -R "$PLUGIN_SRC_DIR" "$PLUGIN_DIR"
+export ROCKSDB_PLUGINS=ffm
+
 # zig cc/c++ treats some warnings as errors that RocksDB's own build does not
 # expect (e.g. -Wunused-parameter in util/compression.cc). Suppress them for
 # all builds so the Makefile does not abort on RocksDB's own code.
@@ -218,7 +230,6 @@ LZ4_SRC_DIR="$(ls -d lz4-*/ | head -1)"
 # snappy::Sink and needs its typeinfo: CMAKE_CXX_FLAGS_RELEASE is appended
 # after CMAKE_CXX_FLAGS, so -frtti there wins.
 SNAPPY_TOOLS_DIR="$(mktemp -d)"
-trap 'rm -rf "$SNAPPY_TOOLS_DIR"' EXIT
 printf '#!/usr/bin/env bash\nexec zig ar "$@"\n' > "$SNAPPY_TOOLS_DIR/ar"
 printf '#!/usr/bin/env bash\nexec zig ranlib "$@"\n' > "$SNAPPY_TOOLS_DIR/ranlib"
 chmod +x "$SNAPPY_TOOLS_DIR/ar" "$SNAPPY_TOOLS_DIR/ranlib"
