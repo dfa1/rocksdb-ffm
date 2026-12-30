@@ -28,6 +28,7 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"   # multi-module root
 ROCKSDB_DIR="$PROJECT_DIR/rocksdb"
+PLUGIN_SRC_DIR="$PROJECT_DIR/native/ffm"
 # Resolve to absolute path before any cd changes the working directory
 mkdir -p "$1"
 OUTPUT_RESOURCES="$(cd "$1" && pwd)"
@@ -60,7 +61,7 @@ mkdir -p "$DEST_DIR"
 # local builds). Existence alone isn't enough: after a submodule bump a stale
 # library kept loading and tests silently ran against the previous RocksDB.
 # The stamp also covers this script, so a build flag or dependency change rebuilds.
-ROCKSDB_SHA="$(git -C "$ROCKSDB_DIR" rev-parse HEAD 2>/dev/null || echo unknown)-$(git hash-object "$0" 2>/dev/null || echo unknown)"
+ROCKSDB_SHA="$(git -C "$ROCKSDB_DIR" rev-parse HEAD 2>/dev/null || echo unknown)-$(git hash-object "$0" 2>/dev/null || echo unknown)-$(cat "$PLUGIN_SRC_DIR"/* | git hash-object --stdin 2>/dev/null || echo unknown)"
 if [ -f "$DEST_DIR/$LIB_NAME" ] && [ -f "$DEST_DIR/ldb.exe" ] \
     && [[ "$ROCKSDB_SHA" != *unknown* ]] \
     && [ "$(cat "$DEST_DIR/rocksdb.sha" 2>/dev/null)" = "$ROCKSDB_SHA" ]; then
@@ -501,7 +502,11 @@ fi
 #  - CreateCompressor & co. live in cabinet.dll, so link -lcabinet.
 # ---------------------------------------------------------------------------
 BUILD_DIR="$(mktemp -d)"
-trap 'rm -rf "$WRAPPER_DIR" "$BUILD_DIR"' EXIT
+# Our own C functions, compiled into the DLL through RocksDB's plugin hook, as in build-rocksdb.sh.
+PLUGIN_DIR="$ROCKSDB_DIR/plugin/ffm"
+trap 'rm -rf "$WRAPPER_DIR" "$BUILD_DIR" "$PLUGIN_DIR"' EXIT
+rm -rf "$PLUGIN_DIR"
+cp -R "$PLUGIN_SRC_DIR" "$PLUGIN_DIR"
 
 cmake -S "$ROCKSDB_DIR" -B "$BUILD_DIR" -G "$CMAKE_GENERATOR" \
     "${CMAKE_MAKE_ARGS[@]+"${CMAKE_MAKE_ARGS[@]}"}" \
@@ -516,6 +521,7 @@ cmake -S "$ROCKSDB_DIR" -B "$BUILD_DIR" -G "$CMAKE_GENERATOR" \
     -DPORTABLE=1 \
     -DROCKSDB_BUILD_SHARED=ON \
     -DUSE_RTTI=ON \
+    -DROCKSDB_PLUGINS=ffm \
     "${ZSTD_LZ4_CMAKE_ARGS[@]}" \
     -DWITH_LIBURING=OFF \
     -DWITH_XPRESS=ON \
